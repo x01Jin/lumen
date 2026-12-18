@@ -54,20 +54,43 @@ jobs:
 
       - name: Package Windows
         if: matrix.platform == 'windows'
-        run: npm run dist:win
+        shell: bash
         env:
-          WIN_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+          SIGNING_CERTIFICATE: ${{ secrets.WINDOWS_CSC_LINK }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          # electron-builder treats an empty certificate variable as a supplied path.
+          # Export its recognized variables only when a certificate actually exists.
+          if [ -n "${SIGNING_CERTIFICATE:-}" ]; then
+            export WIN_CSC_LINK="$SIGNING_CERTIFICATE"
+            export WIN_CSC_KEY_PASSWORD="$SIGNING_CERTIFICATE_PASSWORD"
+          fi
+          npm run dist:win
 
       - name: Package macOS
         if: matrix.platform == 'macos'
-        run: npm run dist:mac
+        shell: bash
         env:
-          CSC_LINK: ${{ secrets.MACOS_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SIGNING_CERTIFICATE: ${{ secrets.MACOS_CSC_LINK }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CSC_KEY_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          NOTARY_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Unset credentials must not be exported: an empty CSC_LINK is interpreted
+          # as a certificate path, which makes an unsigned build fail instead of skip.
+          if [ -n "${SIGNING_CERTIFICATE:-}" ]; then
+            export CSC_LINK="$SIGNING_CERTIFICATE"
+            export CSC_KEY_PASSWORD="$SIGNING_CERTIFICATE_PASSWORD"
+            if [ -n "${NOTARY_APPLE_ID:-}" ] && [ -n "${NOTARY_PASSWORD:-}" ] && [ -n "${NOTARY_TEAM_ID:-}" ]; then
+              export APPLE_ID="$NOTARY_APPLE_ID"
+              export APPLE_APP_SPECIFIC_PASSWORD="$NOTARY_PASSWORD"
+              export APPLE_TEAM_ID="$NOTARY_TEAM_ID"
+            fi
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          npm run dist:mac
 
       - name: Package Linux
         if: matrix.platform == 'linux'
