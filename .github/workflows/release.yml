@@ -182,17 +182,21 @@ jobs:
 
           gh release create "$tag" dist-release/* "${args[@]}"
 
-      - name: Add verification and signing notice
+      - name: Prepend download guide and signing notice
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          generated="$RUNNER_TEMP/generated-notes.md"
           notes="$RUNNER_TEMP/release-notes.md"
-          gh release view "$tag" --json body --jq '.body // ""' > "$notes"
-          printf '\n\n' >> "$notes"
-          cat .github/release-footer.md >> "$notes"
+          gh release view "$tag" --json body --jq '.body // ""' > "$generated"
+          {
+            cat .github/release-footer.md
+            printf '\n\n'
+            cat "$generated"
+          } > "$notes"
           gh release edit "$tag" --notes-file "$notes"
 
       - name: Publish the verified release

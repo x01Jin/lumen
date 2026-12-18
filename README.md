@@ -1,125 +1,87 @@
-<div align="center">
-  <img src="build/icon.png" alt="Lumen app icon" width="128" height="128" />
-  <h1>Lumen</h1>
-  <p>A local-first desktop light novel reader with LNReader plugin support.</p>
-  <p>
-    <a href="https://github.com/x01Jin/lumen/actions/workflows/ci.yml"><img src="https://github.com/x01Jin/lumen/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
-    <a href="https://github.com/x01Jin/lumen/actions/workflows/release.yml"><img src="https://github.com/x01Jin/lumen/actions/workflows/release.yml/badge.svg" alt="Release workflow status" /></a>
-    <a href="https://github.com/x01Jin/lumen/releases/latest"><img src="https://img.shields.io/github/v/release/x01Jin/lumen" alt="Latest release" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/x01Jin/lumen" alt="MIT license" /></a>
-  </p>
-</div>
+# Lumen
 
-Lumen is an Electron and React desktop app for organizing and reading light novels. It runs as a local web app during development and as an installable desktop application. The renderer is bundled with Vite; the Electron main and preload processes are bundled with esbuild.
+Lumen is a desktop light novel reader for Windows, macOS, and Linux. It imports EPUB files, opens novels through LNReader-format source plugins, and keeps the library on your machine. There is no Lumen account or sync service.
 
-![Lumen library view with the dark interface and two offline demo novels](docs/screenshot.png)
+![Lumen library with two demo novels](docs/screenshot.png)
+
+## Download
+
+Get builds from [GitHub Releases](https://github.com/x01Jin/lumen/releases/latest).
+
+| Platform | Files | Notes |
+| --- | --- | --- |
+| Windows x64 | `Lumen-Windows-*-Setup-x64.exe`, `Lumen-Windows-*-Portable-x64.exe` | Use Setup for a normal installation and automatic updates. |
+| macOS arm64, x64 | `Lumen-macOS-*-arm64.dmg`, `Lumen-macOS-*-x64.dmg` and matching `.zip` files | Use the DMG to install. The ZIP is used by the updater. |
+| Linux x64 | `Lumen-Linux-*-x86_64.AppImage`, `Lumen-Linux-*-amd64.deb` | The AppImage is the update-capable build. |
+
+The first release, v1.0.0, used shorter filenames such as `Lumen-Setup-*.exe` and `Lumen-1.0.0-arm64.dmg`. Its release notes map those files to platforms. Later builds put the operating system in every installer, archive, and package filename.
+
+The v1.0.0 builds are unsigned and not notarized. Windows SmartScreen and macOS Gatekeeper will warn about them. Unsigned macOS builds may not update automatically. Each release includes `SHA256SUMS.txt` and GitHub build attestations. See [Verifying a release](#verifying-a-release) and the platform guide at the top of each release's notes.
 
 ## Features
 
-- **Local library** with reading progress, history, categories, statistics, and library updates.
-- **LNReader plugin support** for adding plugin repositories, installing and updating plugins, browsing source catalogs, and searching across sources.
-- **Source recovery tools** that keep plugin requests, media, and verification in one persistent Electron session. Confirmed Cloudflare challenges can be handled in-app with a bounded retry flow; cookie and User-Agent overrides remain available.
-- **Reading controls** including multiple themes, custom fonts, reader widths, text replacement rules, Bionic Reading, Text-to-Speech, and a Code Editor theme.
-- **Offline reading and portability** with chapter and image downloads, EPUB import and export, plus full backup and restore.
-- **GitHub Releases updates** with Stable and Beta channels available under **Settings → General → App Updates**.
+- Library status, categories, reading progress, history, and statistics.
+- EPUB import and export, chapter and image downloads, and backup and restore.
+- LNReader plugin repositories, source browsing, cross-source search, and plugin updates. See [DESKTOP.md](DESKTOP.md) for the plugin runtime and network boundaries.
+- Reader themes, fonts, widths, text replacements, Bionic Reading, and text-to-speech.
+- Stable and beta update channels under **Settings → General → App Updates**.
 
-## Install
-
-Desktop builds are distributed through [GitHub Releases](https://github.com/x01Jin/lumen/releases/latest). The release workflow produces:
-
-| Platform | Artifacts | Notes |
-| --- | --- | --- |
-| Windows x64 | NSIS setup, portable executable | The setup executable is the update-capable build. |
-| macOS arm64 and x64 | DMG and ZIP | Automatic updates require a signed app. Unsigned local builds may need to be opened explicitly. |
-| Linux x64 | AppImage and deb | The AppImage is the update-capable build. |
-
-Release builds are unsigned until signing credentials are configured in the repository. Windows SmartScreen and macOS Gatekeeper can warn about unsigned downloads. SHA-256 checksums are attached to every release.
+Lumen does not host or distribute novels. A plugin talks to the website it was written for; whether that site is reachable and what you may download there are separate questions. Report a plugin failure to its author when the site or plugin changed.
 
 ## Development
 
-Prerequisites: Node.js 22.12 or newer and npm 10 or newer. The repository uses the committed `package-lock.json`.
+You need Node.js 22.12 or newer and npm. Dependencies are locked in `package-lock.json`.
 
 ```bash
 npm ci
-npm run dev
+npm run electron:dev
 ```
 
-The development server listens on `http://127.0.0.1:3000`. The main development commands are:
+`npm run dev` starts the renderer in a browser at `http://127.0.0.1:3000`. Use `electron:dev` when working on IPC, the updater, networking, or anything that depends on the Electron preload bridge.
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `npm run dev` | Run the local web app with HMR. |
-| `npm run electron:dev` | Run the Vite server and launch Electron against it. |
-| `npm run lint` | Type-check the renderer with TypeScript. |
-| `npm run lint:electron` | Type-check Electron main, preload, and shared modules. |
-| `npm test` | Run unit tests with the Node test runner through `tsx`. |
-| `npm run build:desktop` | Build the renderer and Electron bundles. |
-| `npm run dist:win` | Build Windows setup and portable executables. |
-| `npm run dist:mac` | Build macOS DMG and ZIP artifacts. |
-| `npm run dist:linux` | Build Linux AppImage and deb artifacts. |
+| `npm run dev` | Start the renderer development server. |
+| `npm run electron:dev` | Start Vite and launch Electron against it. |
+| `npm run lint` | Type-check the renderer. |
+| `npm run lint:electron` | Type-check the Electron main and preload code. |
+| `npm test` | Run the unit tests. |
+| `npm run build:desktop` | Build `dist/` and `dist-electron/`. |
+| `npm run dist:win` | Build the Windows setup and portable executables. |
+| `npm run dist:mac` | Build the macOS DMGs and ZIPs. |
+| `npm run dist:linux` | Build the Linux AppImage and deb. |
 
-Packaging writes to `release/`. Run the platform-specific command on its matching operating system. The package smoke check validates the expected files, the GitHub update configuration embedded in the app, and the update manifest hash:
+Run a packaging command on its own operating system. Output goes to `release/`, which Git ignores. To check a finished package and its update manifest:
 
 ```bash
 node scripts/verify-package.mjs --platform windows --output release
 ```
 
-Use `macos` or `linux` for those packages.
+Replace `windows` with `macos` or `linux`. The check rejects missing artifacts, bad updater configuration, wrong versions, and manifest hashes that do not match the files. The desktop build and updater design are documented in [DESKTOP.md](DESKTOP.md).
+
+## Verifying a release
+
+Download the files and `SHA256SUMS.txt` into the same directory. For example, to check the v1.0.0 Windows installer:
+
+```bash
+sha256sum --check SHA256SUMS.txt
+gh attestation verify Lumen-Setup-1.0.0-x64.exe --repo x01Jin/lumen
+```
+
+The attestation command works for every file listed in the release checksums. Attestations establish which GitHub Actions workflow built a file. They do not replace code signing, and unsigned builds will still trigger operating system warnings.
 
 ## CI and releases
 
-- **CI** runs on pushes to `main` and pull requests. It installs from the lockfile, type-checks the renderer and Electron code, runs the unit tests, builds the desktop bundles, and builds and verifies the Windows installers on a Windows runner.
-- **Release** runs on semantic version tags. It checks that the tag exactly matches `v` plus the version in `package.json`, then builds and verifies each platform independently. Only after all platform builds pass does the publish job create SHA-256 checksums and publish the GitHub Release.
-- **Stable and Beta:** versions such as `1.1.0` publish the `latest` update channel as a normal release. Versions such as `1.2.0-beta.1` publish the `beta` channel as a GitHub prerelease. The in-app channel selector maps Stable to normal releases and Beta to prereleases.
+[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. It installs from the lockfile, type-checks both codebases, runs the tests, builds the desktop bundles, and packages and verifies the Windows installers. [Release](.github/workflows/release.yml) runs only for `v*.*.*` tags that match the version in `package.json`. It builds Windows x64, macOS arm64 and x64, and Linux x64; the publish job runs only after all three builds pass. It writes checksums, attests the files, and creates the GitHub Release as a draft before publishing it.
 
-To publish:
+`main` is protected by a ruleset: changes arrive through pull requests, required checks must pass against the current base, history stays linear, and squash is the only merge method. Release tags matching `v*.*.*` cannot be moved or deleted. The `release` environment accepts deployments only from tags matching that pattern.
 
-1. Update `version` in `package.json` and the lockfile root, merge the change to `main`, and wait for CI to pass.
-2. Create and push the matching tag:
-
-   ```bash
-   git tag -a v1.1.0 -m "Lumen v1.1.0"
-   git push origin v1.1.0
-   ```
-
-3. Watch the **Release Desktop Installers** workflow. A failed build does not publish a release; rerun the workflow after fixing it.
-
-The workflow rejects tags that do not match the app version, and it only accepts `X.Y.Z` stable versions or `X.Y.Z-beta.N` prereleases. The release job uses the `release` environment, which is restricted to version tags.
-
-### Optional code signing
-
-Add these repository secrets to sign releases:
-
-| Secret | Used for |
-| --- | --- |
-| `WINDOWS_CSC_LINK` | Base64-encoded `.pfx` or path/URL for the Windows Authenticode certificate. |
-| `WINDOWS_CSC_KEY_PASSWORD` | Password for the Windows certificate. |
-| `MACOS_CSC_LINK` | Base64-encoded `.p12` or path/URL for the macOS Developer ID Application certificate. |
-| `MACOS_CSC_KEY_PASSWORD` | Password for the macOS certificate. |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Optional Apple notarization credentials when signing macOS builds. |
-
-Without these secrets, the workflow still builds and checks unsigned artifacts. Do not describe an unsigned build as signed or notarized. See [DESKTOP.md](DESKTOP.md) for desktop architecture, source verification, and updater details.
-
-## Project layout
-
-```text
-electron/            Electron main, preload, network, source verification, updater
-src/app/             App shell and navigation
-src/db/              Dexie database and default settings
-src/features/        Library, reader, browse, downloads, EPUB, backup, stats, TTS, updates
-src/lib/             Tested shared logic for parsing, safety, upgrades, and rendering
-src/platform/        Renderer-to-Electron bridge
-build/               Desktop icons
-scripts/             Release validation and checksum helpers
-.github/workflows/   CI and release automation
-```
+Version `1.2.3` publishes to the stable channel. A version such as `1.2.3-beta.1` publishes as a prerelease and uses the beta update channel. Maintainer steps and the optional signing secrets are in [DESKTOP.md](DESKTOP.md).
 
 ## Contributing and security
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); do not open a public issue with exploit details.
-
-Lumen does not host or distribute novel content. Plugins, source availability, and requests to third-party sites remain the responsibility of the user and plugin authors. Only use sources you are authorized to access.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Use the issue forms for bugs, plugin compatibility reports, and feature requests. Participation is covered by the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities through the private link in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## License
 
-[MIT](LICENSE) © Lumen contributors.
+[MIT](LICENSE), copyright Lumen contributors.

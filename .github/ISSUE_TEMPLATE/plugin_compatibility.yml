@@ -1,0 +1,79 @@
+name: Plugin compatibility
+description: A source plugin fails to install, load, search, or fetch content.
+title: "[Plugin]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Source websites change independently of Lumen. Include enough detail to tell whether the plugin or Lumen's plugin runtime is at fault.
+        Use the private security link for vulnerabilities. Remove cookies, tokens, and private library data.
+  - type: input
+    id: plugin-name
+    attributes:
+      label: Plugin name
+      placeholder: Example source
+    validations:
+      required: true
+  - type: input
+    id: plugin-source
+    attributes:
+      label: Plugin version and repository
+      description: Give a release, commit, or repository URL if one is available.
+    validations:
+      required: false
+  - type: input
+    id: lumen-version
+    attributes:
+      label: Lumen version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS on Apple silicon
+        - macOS on Intel
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it fail?
+      options:
+        - Installing or loading the plugin
+        - Searching for a novel
+        - Opening novel details or the chapter list
+        - Fetching chapter text
+        - Loading images
+        - Another stage
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens?
+      description: Include the error shown in Lumen and the steps that trigger it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant plugin output
+      description: Remove cookies, tokens, personal data, and local file paths before posting. Do not paste full chapter text.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked whether the same source works in another LNReader-compatible client or reported the change to the plugin author.
+          required: false
+        - label: I removed credentials and private reading data from this report.
+          required: true

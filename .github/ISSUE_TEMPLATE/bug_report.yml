@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in Lumen is broken or behaves incorrectly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for problems in Lumen itself. For third-party source plugins, use the plugin compatibility form.
+        Do not attach cookies, API keys, session data, or an unredacted library backup.
+  - type: input
+    id: version
+    attributes:
+      label: Lumen version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS on Apple silicon
+        - macOS on Intel
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: How are you running Lumen?
+      options:
+        - Windows installer
+        - Windows portable executable
+        - macOS DMG
+        - macOS ZIP
+        - Linux AppImage
+        - Linux deb
+        - Development build
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Source, plugin, or file involved
+      description: For reading, import, download, or plugin problems, name the source or describe the file. Do not attach copyrighted books.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs
+      description: Paste only the relevant lines and remove cookies, tokens, email addresses, and local file paths.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed credentials and private reading data from this report.
+          required: true
