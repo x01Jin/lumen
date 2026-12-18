@@ -115,7 +115,7 @@ export function SettingsPage() {
       .map(
         (d) =>
           `[${new Date(d.timestamp).toISOString()}] [${d.level.toUpperCase()}] [${d.source}] ${d.message}${
-            d.detail ? ` — ${d.detail}` : ''
+            d.detail ? `: ${d.detail}` : ''
           }`
       )
       .join('\n');
@@ -137,9 +137,9 @@ export function SettingsPage() {
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+      <div className="grid gap-4 xl:grid-cols-[200px_minmax(0,1fr)] xl:gap-6">
         {/* Section Nav */}
-        <nav aria-label="Settings sections" className="space-y-1">
+        <nav aria-label="Settings sections" className="hidden space-y-1 xl:block">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -157,8 +157,25 @@ export function SettingsPage() {
           ))}
         </nav>
 
+        <label className="block text-xs xl:hidden">
+          <span className="mb-1.5 block font-medium text-slate-600 dark:text-slate-300">
+            Settings section
+          </span>
+          <select
+            value={section}
+            onChange={(e) => setSection(e.target.value as SettingsSection)}
+            className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          >
+            {SECTIONS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         {/* Settings Panel */}
-        <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#161b22]">
+        <div className="min-w-0 space-y-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-[#161b22]">
           {section === 'general' && (
             <div className="space-y-4">
               <h2 className="text-base font-semibold">General</h2>
@@ -243,7 +260,7 @@ export function SettingsPage() {
                     <h3 className="text-sm font-semibold">App Updates</h3>
                     <p className="text-xs text-slate-500">
                       Current version:{' '}
-                      <span className="font-mono">{updateState?.currentVersion ?? '1.0.0'}</span>
+                      <span className="font-mono">{updateState?.currentVersion ?? 'Unknown'}</span>
                       {' · '}
                       {platform.capabilities.autoUpdate ? 'Desktop app' : 'Web preview'}
                     </p>
@@ -312,7 +329,7 @@ export function SettingsPage() {
                           onClick={() =>
                             void platform.updater.checkForUpdates().then((s) => setUpdateState(s))
                           }
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
                         >
                           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                           Check for updates

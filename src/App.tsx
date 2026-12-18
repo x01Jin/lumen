@@ -6,6 +6,7 @@ import { ensureInitialSeed } from './db/seed';
 import { downloadManager } from './features/downloads/manager';
 import { updateLibraryNovels } from './features/novel/service';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OverlayScrollbars } from './components/OverlayScrollbars';
 
 // Lazy-load all route modules
 const LibraryPage = lazy(() =>
@@ -95,6 +96,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <HashRouter>
+        <OverlayScrollbars />
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<AppLayout />}>

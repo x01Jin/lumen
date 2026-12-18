@@ -23,7 +23,7 @@ function encodeHeadersBase64(headers: Record<string, string>): string {
   return btoa(binary);
 }
 
-const WEB_APP_VERSION = '1.0.0-web';
+const WEB_APP_VERSION = '1.0.1-web';
 
 export class WebPlatform implements Platform {
   readonly name = 'web' as const;

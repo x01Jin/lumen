@@ -176,7 +176,7 @@ export function formatDateValue(
   format: 'YYYY-MM-DD' | 'MMM D, YYYY' | 'DD/MM/YYYY',
   relative: boolean
 ): string {
-  if (!timestamp) return '—';
+  if (!timestamp) return '-';
   const d = dayjs(timestamp);
   if (relative) {
     const diffSec = Math.floor((Date.now() - timestamp) / 1000);
@@ -187,5 +187,4 @@ export function formatDateValue(
   }
   return d.format(format);
 }
-
 

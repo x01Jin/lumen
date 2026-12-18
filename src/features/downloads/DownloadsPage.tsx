@@ -164,7 +164,7 @@ export function DownloadsPage() {
                       type="button"
                       onClick={() => task.id && void downloadManager.cancelTask(task.id)}
                       aria-label={`Cancel download task for ${chapter?.name || 'chapter'}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                     >
                       <X className="h-4 w-4" />
                     </button>

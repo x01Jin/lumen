@@ -81,7 +81,7 @@ export function HistoryPage() {
             <button
               type="button"
               onClick={() => (confirmDelete ? setConfirmClearOpen(true) : void handleClearAll())}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:bg-[#161b22] dark:text-rose-400"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:bg-[#161b22] dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Clear all
@@ -162,7 +162,7 @@ export function HistoryPage() {
                           type="button"
                           onClick={() => entry.id && void db.history.delete(entry.id)}
                           aria-label={`Remove ${chapter.name} from history`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

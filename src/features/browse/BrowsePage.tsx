@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -26,6 +26,7 @@ import {
 } from '../../plugins/manifest';
 import { DEMO_PLUGIN_ID } from '../../plugins/demo';
 import { compareVersions, matchPluginByUrl } from '../../lib/chapter-utils';
+import { getPluginRepoSignature } from '../../plugins/catalog-cache';
 import { fetchAndSyncNovel } from '../novel/service';
 import { Modal } from '../../components/Modal';
 import { NovelCover } from '../../components/NovelCover';
@@ -43,11 +44,12 @@ export function BrowsePage() {
   const navigate = useNavigate();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const pluginCatalog = useAppStore((s) => s.pluginCatalog);
 
   const [activeTab, setActiveTab] = useState<'installed' | 'available' | 'global-search'>('installed');
   const [searchTerm, setSearchTerm] = useState('');
-  const [availableList, setAvailableList] = useState<PluginManifestItem[]>([]);
   const [loadingRepos, setLoadingRepos] = useState(false);
+  const autoFetchedSignatureRef = useRef<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [updatingAll, setUpdatingAll] = useState(false);
 
@@ -76,7 +78,13 @@ export function BrowsePage() {
   const [globalSearching, setGlobalSearching] = useState(false);
 
   const installedPlugins = useLiveQuery(() => db.plugins.toArray(), []) ?? [];
-  const repos = useLiveQuery(() => db.repos.toArray(), []) ?? [];
+  const reposResult = useLiveQuery(() => db.repos.toArray(), []);
+  const repos = reposResult ?? [];
+  const repoSignature = getPluginRepoSignature(repos);
+  const availableList = useMemo(
+    () => (pluginCatalog?.repoSignature === repoSignature ? pluginCatalog.items : []),
+    [pluginCatalog, repoSignature]
+  );
 
   const installedMap = useMemo(() => {
     const m = new Map<string, InstalledPlugin>();
@@ -136,11 +144,12 @@ export function BrowsePage() {
   const refreshAllRepos = async (repoList?: PluginRepo[]) => {
     const targets = repoList ?? (await db.repos.toArray());
     if (targets.length === 0) {
-      setAvailableList([]);
+      await useAppStore.getState().clearPluginCatalog();
       return;
     }
     setLoadingRepos(true);
     const merged = new Map<string, PluginManifestItem>();
+    const failedRepoIds = new Set<string>();
     const adv = useAppStore.getState().settings.advanced;
 
     for (const repo of targets) {
@@ -154,20 +163,38 @@ export function BrowsePage() {
           }
         }
       } catch (err) {
+        failedRepoIds.add(repo.id);
         const msg = err instanceof Error ? err.message : 'Failed to load repository';
         useAppStore.getState().logDiagnostic('error', `repo:${repo.name}`, msg);
         useAppStore.getState().addToast({ message: msg, variant: 'error' });
       }
     }
-    setAvailableList(Array.from(merged.values()));
+    const signature = getPluginRepoSignature(targets);
+    const previous = useAppStore.getState().pluginCatalog;
+    if (failedRepoIds.size > 0 && previous?.repoSignature === signature) {
+      for (const item of previous.items) {
+        if (item.repoId && failedRepoIds.has(item.repoId) && !merged.has(item.id)) {
+          merged.set(item.id, item);
+        }
+      }
+    }
+    await useAppStore.getState().savePluginCatalog(targets, Array.from(merged.values()));
     setLoadingRepos(false);
   };
 
   useEffect(() => {
-    if (activeTab === 'available' && availableList.length === 0 && repos.length > 0) {
+    if (
+      activeTab === 'available' &&
+      reposResult !== undefined &&
+      repos.length > 0 &&
+      availableList.length === 0 &&
+      !loadingRepos &&
+      autoFetchedSignatureRef.current !== repoSignature
+    ) {
+      autoFetchedSignatureRef.current = repoSignature;
       void refreshAllRepos(repos);
     }
-  }, [activeTab, repos.length]);
+  }, [activeTab, reposResult, repoSignature, availableList, loadingRepos]);
 
   const handleAddOfficialRepo = async () => {
     setDiscoveringDefault(true);
@@ -454,7 +481,7 @@ export function BrowsePage() {
           <button
             type="button"
             onClick={() => setUrlModalOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             Open by URL

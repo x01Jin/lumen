@@ -14,9 +14,9 @@ Get builds from [GitHub Releases](https://github.com/x01Jin/lumen/releases/lates
 | macOS arm64, x64 | `Lumen-macOS-*-arm64.dmg`, `Lumen-macOS-*-x64.dmg` and matching `.zip` files | Use the DMG to install. The ZIP is used by the updater. |
 | Linux x64 | `Lumen-Linux-*-x86_64.AppImage`, `Lumen-Linux-*-amd64.deb` | The AppImage is the update-capable build. |
 
-The first release, v1.0.0, used shorter filenames such as `Lumen-Setup-*.exe` and `Lumen-1.0.0-arm64.dmg`. Its release notes map those files to platforms. Later builds put the operating system in every installer, archive, and package filename.
+**v1.0.0 is deprecated and its downloads have been withdrawn.** Its Windows installer could not find the update metadata needed by the auto-updater. Install v1.0.1 or newer from the latest release. Current filenames include the operating system in every installer, archive, and package.
 
-The v1.0.0 builds are unsigned and not notarized. Windows SmartScreen and macOS Gatekeeper will warn about them. Unsigned macOS builds may not update automatically. Each release includes `SHA256SUMS.txt` and GitHub build attestations. See [Verifying a release](#verifying-a-release) and the platform guide at the top of each release's notes.
+Builds are unsigned unless signing secrets are configured. Windows SmartScreen and macOS Gatekeeper may warn about unsigned builds. Unsigned macOS builds may not update automatically. Each release includes `SHA256SUMS.txt` and GitHub build attestations. See [Verifying a release](#verifying-a-release) and the platform guide at the top of each release's notes.
 
 ## Features
 
@@ -61,11 +61,11 @@ Replace `windows` with `macos` or `linux`. The check rejects missing artifacts, 
 
 ## Verifying a release
 
-Download the files and `SHA256SUMS.txt` into the same directory. For example, to check the v1.0.0 Windows installer:
+Download the files and `SHA256SUMS.txt` into the same directory. For example, to check the v1.0.1 Windows installer:
 
 ```bash
 sha256sum --check SHA256SUMS.txt
-gh attestation verify Lumen-Setup-1.0.0-x64.exe --repo x01Jin/lumen
+gh attestation verify Lumen-Windows-1.0.1-Setup-x64.exe --repo x01Jin/lumen
 ```
 
 The attestation command works for every file listed in the release checksums. Attestations establish which GitHub Actions workflow built a file. They do not replace code signing, and unsigned builds will still trigger operating system warnings.

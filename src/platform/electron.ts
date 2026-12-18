@@ -87,7 +87,7 @@ export class ElectronPlatform implements Platform {
     try {
       return await this.bridge.getAppVersion();
     } catch {
-      return createInitialUpdateState('1.0.0', true).currentVersion;
+      return createInitialUpdateState('1.0.1', true).currentVersion;
     }
   }
 
