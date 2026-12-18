@@ -70,3 +70,36 @@ test('sanitizeChapterHtml URI allowlist permits offline lumen-img and safe image
   });
   assert.ok(rewritten.includes('blob:http://localhost:3000/plate-1'));
 });
+
+test('sanitizeChapterHtml rejects malformed tags, event attributes, and encoded script schemes', () => {
+  const malformed = sanitizeChapterHtml(
+    '<p>Safe</p><scr<script>ipt>alert(1)</scr</script>ipt><p>swallowed</p>'
+  );
+  assert.equal(malformed, '<p>Safe</p>');
+
+  const dirty =
+    '<p>Safe</p>' +
+    '<picture><img src="javascript:alert(1)" onerror="alert(1)" /></picture>' +
+    '<a href="jav&#x09;ascript:alert(1)" onclick="evil()">encoded</a>' +
+    '<img src="data:text/html,not-an-image" />' +
+    '<script >alert(1)</script ><svg onload="alert(1)"></svg>';
+  const clean = sanitizeChapterHtml(dirty);
+
+  assert.equal(clean, '<p>Safe</p><a>encoded</a>');
+  assert.equal(/<script|<svg|<img|<picture|\son[a-z]+\s*=|javascript:|data:text/i.test(clean), false);
+});
+
+test('sanitizeChapterHtml leaves escaped markup as text and strips unknown link schemes', () => {
+  const clean = sanitizeChapterHtml(
+    '<p>Literal &lt;script&gt;alert(1)&lt;/script&gt; &amp; safe</p>' +
+      '<a href="vbscript:msgbox(1)">bad link</a><a href="https://example.com/chapter">good link</a>'
+  );
+
+  assert.ok(clean.includes('Literal &lt;script&gt;alert(1)&lt;/script&gt; &amp; safe'));
+  assert.ok(clean.includes('<a>bad link</a>'));
+  assert.ok(
+    clean.includes(
+      '<a href="https://example.com/chapter" target="_blank" rel="noopener noreferrer">good link</a>'
+    )
+  );
+});

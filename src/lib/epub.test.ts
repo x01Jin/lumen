@@ -43,3 +43,22 @@ test('EPUB 3 export and import round-trip preserves metadata, chapters, cover, a
   assert.equal(imported.chapters[1].name, 'Chapter 2: Lanterns');
   assert.ok(imported.images.length >= 1);
 });
+
+test('EPUB metadata is decoded exactly once and chapter labels are plain text', async () => {
+  const title = 'Lanterns &amp; <script> literal';
+  const summary = 'A <b>bold-looking</b> summary, literally.';
+  const bytes = await generateEpub3({
+    title,
+    author: 'Jin & Mira',
+    summary,
+    chapters: [
+      { id: 1, title: 'First <em>chapter</em>', number: null, html: '<p>Body</p>' },
+    ],
+  });
+
+  const imported = await parseEpubArchive(bytes);
+  assert.equal(imported.title, title);
+  assert.equal(imported.author, 'Jin & Mira');
+  assert.equal(imported.summary, summary);
+  assert.equal(imported.chapters[0].name, 'First <em>chapter</em>');
+});

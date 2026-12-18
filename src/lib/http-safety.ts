@@ -7,6 +7,7 @@ export const MAX_TIMEOUT_MS = 60_000;
 export const MAX_PROXY_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_REDIRECTS = 5;
+const TIMEOUT_POLL_MS = 10;
 
 export const DEFAULT_DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -191,6 +192,10 @@ export async function safeFetchWithRedirects(
   }
 ): Promise<SafeFetchResult> {
   const fetcher: FetchImpl = options.fetchImpl ?? ((u, init) => fetch(u, init));
+  const requestedTimeoutMs = Number(options.timeoutMs);
+  const timeoutMs = Number.isFinite(requestedTimeoutMs)
+    ? Math.min(MAX_TIMEOUT_MS, Math.max(1, requestedTimeoutMs))
+    : DEFAULT_TIMEOUT_MS;
   let currentUrl = initialUrl;
   let method = options.method.toUpperCase();
   let body = options.body;
@@ -198,20 +203,24 @@ export async function safeFetchWithRedirects(
   const controller = new AbortController();
   let timerActive = true;
   let timeoutError: NetworkRequestError | null = null;
-  const timer = setTimeout(() => {
+  // A fixed-rate watchdog keeps the timer interval itself constant. The
+  // bounded request deadline is compared against elapsed time.
+  const timer = setInterval(() => {
+    if (!timerActive || Date.now() - startedAt < timeoutMs) return;
     timerActive = false;
+    clearInterval(timer);
     timeoutError = new NetworkRequestError({
       kind: 'timeout',
       url: currentUrl,
       elapsedMs: Date.now() - startedAt,
-      timeoutMs: options.timeoutMs,
+      timeoutMs,
     });
     controller.abort(timeoutError);
-  }, options.timeoutMs);
+  }, TIMEOUT_POLL_MS);
 
   const dispose = () => {
     if (timerActive) {
-      clearTimeout(timer);
+      clearInterval(timer);
       timerActive = false;
     }
   };
