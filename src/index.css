@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --lumen-accent: #4f46e5;
+    --lumen-accent-hover: #4338ca;
+    --lumen-accent-soft: #eef2ff;
+    --lumen-accent-fg: #ffffff;
+    --lumen-ui-scale: 1;
+    --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .dark {
+    --lumen-accent: #818cf8;
+    --lumen-accent-hover: #6366f1;
+    --lumen-accent-soft: rgba(99, 102, 241, 0.16);
+    --lumen-accent-fg: #0b0e14;
+  }
+
+  html {
+    font-family: var(--font-ui);
+    font-size: calc(16px * var(--lumen-ui-scale));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: #f8f9fb;
+    color: #0f172a;
+    overflow-x: hidden;
+  }
+
+  .dark body {
+    background-color: #0e1116;
+    color: #e6edf3;
+    letter-spacing: 0.005em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--lumen-accent);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.high-contrast {
+  --lumen-accent: #1d4ed8;
+}
+
+.dark.high-contrast {
+  --lumen-accent: #93c5fd;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--lumen-accent);
+  color: var(--lumen-accent-fg);
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

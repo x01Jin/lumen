@@ -1,0 +1,6 @@
+{
+  "name": "Lumen",
+  "description": "Desktop-first light novel reader with LNReader plugin support, offline downloads, EPUB export/import, and TTS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,70 @@
+appId: app.lumen.reader
+productName: Lumen
+copyright: Copyright © Lumen Contributors
+asar: true
+compression: maximum
+generateUpdatesFilesForAllChannels: true
+
+# This block is also embedded as resources/app-update.yml in packaged builds.
+# electron-updater uses it to discover releases, so keep it in sync with the
+# GitHub remote and the release workflow.
+publish:
+  provider: github
+  owner: x01Jin
+  repo: lumen
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!dist-electron/**/*.map"
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+portable:
+  artifactName: "${productName}-Portable-${version}-${arch}.${ext}"
+
+mac:
+  category: public.app-category.books
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+
+linux:
+  category: Education
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64

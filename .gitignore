@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-electron/
+/build/*
+!/build/icon.ico
+!/build/icon.png
+!/build/icon-64.png
+/release*/
+coverage/
+.aistudio/
+.dsh-super-code/
+.tools/
+.DS_Store
+*.log
+*.tsbuildinfo
+.env*
+!.env.example
