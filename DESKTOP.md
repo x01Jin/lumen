@@ -48,6 +48,10 @@ In the Electron desktop app, all plugin requests, cover/chapter images (`lumen-m
 
 The default request timeout is 30 seconds and can be raised to 60 seconds under **Settings → Advanced & Diagnostics**. The deadline covers both receiving response headers and reading the response body.
 
+### Third-party plugin execution
+
+LNReader plugins are executable JavaScript, not declarative configuration. Lumen evaluates a plugin in a dedicated Web Worker, separate from the reader page's DOM and from Electron's main process and preload bridge. That gives each source a separate message loop and lets a failed or stalled worker be terminated, but it is not a security sandbox against hostile code. A plugin can use browser APIs available to its origin, including network requests and storage. Install plugins only from authors you trust, and treat an update to a plugin as new executable code. A way for remote novel HTML, an EPUB, or another untrusted document to execute code without an installed plugin is a vulnerability; report it privately using [SECURITY.md](SECURITY.md).
+
 ## 3. Automated CI/CD Releases & Auto-Updates
 
 This repository includes two GitHub Actions workflows:
