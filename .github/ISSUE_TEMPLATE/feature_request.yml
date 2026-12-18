@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest a change or addition to Lumen.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the use case before the implementation. One request per issue is easier to discuss and track.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the workflow that is difficult or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should change?
+      description: Describe the behavior you want. Rough mockups are welcome for interface changes.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: Note existing tools, settings, or approaches you tried.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Library
+        - Reader
+        - Sources and plugins
+        - Downloads or EPUB
+        - Settings or updates
+        - Desktop packaging
+        - Other
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and pull requests for this request.
+          required: true
+        - label: This request is about Lumen itself, not a specific third-party source plugin.
+          required: true

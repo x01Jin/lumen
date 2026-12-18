@@ -147,24 +147,24 @@ function validateUpdateManifest(platform) {
 
 for (const platform of platforms) {
   if (platform === 'windows') {
-    const setup = `Lumen-Setup-${version}-x64.exe`;
-    const portable = `Lumen-Portable-${version}-x64.exe`;
+    const setup = `Lumen-Windows-${version}-Setup-x64.exe`;
+    const portable = `Lumen-Windows-${version}-Portable-x64.exe`;
     for (const name of [setup, portable, `${setup}.blockmap`]) requireFile(name);
   } else if (platform === 'macos') {
     const dmgFiles = Array.from(presentFiles).filter(
-      (name) => name.startsWith(`Lumen-${version}-`) && name.endsWith('.dmg')
+      (name) => name.startsWith(`Lumen-macOS-${version}-`) && name.endsWith('.dmg')
     );
     const zipFiles = Array.from(presentFiles).filter(
-      (name) => name.startsWith(`Lumen-${version}-`) && name.endsWith('.zip')
+      (name) => name.startsWith(`Lumen-macOS-${version}-`) && name.endsWith('.zip')
     );
     if (dmgFiles.length !== 2) failures.push(`Expected two macOS DMGs (arm64 and x64), found ${dmgFiles.length}.`);
     if (zipFiles.length !== 2) failures.push(`Expected two macOS update ZIPs (arm64 and x64), found ${zipFiles.length}.`);
   } else {
     const appImages = Array.from(presentFiles).filter(
-      (name) => name.startsWith(`Lumen-${version}-`) && name.endsWith('.AppImage')
+      (name) => name.startsWith(`Lumen-Linux-${version}-`) && name.endsWith('.AppImage')
     );
     const debs = Array.from(presentFiles).filter(
-      (name) => name.startsWith(`Lumen-${version}-`) && name.endsWith('.deb')
+      (name) => name.startsWith(`Lumen-Linux-${version}-`) && name.endsWith('.deb')
     );
     if (appImages.length !== 1) failures.push(`Expected one Linux AppImage, found ${appImages.length}.`);
     if (debs.length !== 1) failures.push(`Expected one Linux deb package, found ${debs.length}.`);

@@ -1,16 +1,12 @@
-# Contributing to Lumen
+# Contributing
 
-Thanks for helping improve Lumen. Bug reports, plugin compatibility findings, documentation fixes, and focused pull requests are welcome.
+Bug reports, source compatibility reports, documentation fixes, and pull requests are welcome. Search [existing issues](https://github.com/x01Jin/lumen/issues) first. For a vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
-## Before you start
+Participation is covered by the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct concerns privately as described there.
 
-- Search [existing issues](https://github.com/x01Jin/lumen/issues) before opening a new one.
-- Do not include API keys, cookies, session exports, or private reading data in issues, screenshots, logs, or commits.
-- Report security problems privately through [SECURITY.md](SECURITY.md).
+## Set up
 
-## Development setup
-
-Use Node.js 22.12 or newer and npm.
+Use Node.js 22.12 or newer and npm. Install the exact dependency tree from the lockfile, then run the checks:
 
 ```bash
 npm ci
@@ -20,23 +16,22 @@ npm test
 npm run build:desktop
 ```
 
-Keep changes focused. If you change shared logic, add or update a test under `src/lib/*.test.ts`. If you change packaging, Electron entry points, or release automation, update `scripts/verify-package.mjs` or the relevant workflow so the check still proves the new behavior.
+`npm run electron:dev` launches the desktop shell against the development server. `npm run dev` alone only starts the browser renderer; it does not exercise IPC or Electron networking.
 
-For UI changes, include a short description of what you verified in both the renderer and, when affected, the packaged Electron app. Do not install a locally built setup executable over your working installation to test it; exercise the unpacked application or an isolated user-data directory instead.
+## Make a change
 
-## Pull requests
+Branch from `main` and keep each pull request to one change. Follow the surrounding TypeScript and React style; there is no separate formatter command. Avoid adding a dependency when the existing stack already covers the job.
 
-1. Branch from `main` and make a focused change.
-2. Run the checks above and any packaging check affected by your change.
-3. Open a pull request using a clear title and explain the user-visible effect and how you tested it.
-4. Keep generated output (`dist/`, `dist-electron/`, `release*/`) out of commits. The ignore rules cover these directories.
+Add or update a test in `src/lib/*.test.ts` when changing shared parsing, network safety, reading, backup, or EPUB logic. For a reader or library change, state what you clicked through and on which platform. Screenshots help for visual changes. Do not post an unredacted backup, cookies, API keys, or private reading history.
 
-The CI workflow must pass before merging. Maintainers may ask for changes or additional platform coverage, especially for changes to Electron, networking, or packaging.
+Packaging and updater changes affect more than compilation. On the matching operating system, run the relevant `npm run dist:*` command and `node scripts/verify-package.mjs --platform <windows|macos|linux> --output release`. Test the unpacked app with a separate user-data directory instead of installing over your day-to-day copy. Release tagging and signing belong to maintainers; see [DESKTOP.md](DESKTOP.md).
 
-## Commit and release hygiene
+## Pull requests and merges
 
-- Do not commit credentials, certificates, private keys, signing profiles, or personal data.
-- Do not edit generated installers or update manifests by hand.
-- Releases are made from version tags by the release workflow. Maintainers handle versioning and publishing.
+Fill in the pull request template with the commands you ran, manual checks, and any platform you could not test. Do not mark a check as passing if it was not run.
 
-By contributing, you agree that your contributions are licensed under the project's [MIT License](LICENSE).
+`main` uses a ruleset, not direct pushes. A pull request must be up to date with `main` and pass both `Verify` and `Windows package smoke`. History is linear and only squash merging is enabled. The repository uses Dependabot for dependency update proposals; review its lockfile changes like any other contribution.
+
+Generated output such as `dist/`, `dist-electron/`, and `release*/` stays out of commits. Never commit certificates, signing profiles, tokens, private keys, or user data.
+
+By submitting a contribution you agree to license it under the repository's [MIT License](LICENSE).
