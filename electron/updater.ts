@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   createInitialUpdateState,
+  formatUpdateError,
   normalizeReleaseNotes,
   type AppUpdateState,
   type UpdateChannel,
@@ -18,6 +19,7 @@ interface ElectronAutoUpdaterLike {
   autoInstallOnAppQuit: boolean;
   allowPrerelease: boolean;
   allowDowngrade: boolean;
+  setFeedURL(options: { provider: 'github'; owner: string; repo: string }): void;
   on(event: string, listener: (...args: unknown[]) => void): void;
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
@@ -27,7 +29,7 @@ interface ElectronAutoUpdaterLike {
 export class AppUpdaterController {
   private state: AppUpdateState;
   private autoUpdater: ElectronAutoUpdaterLike | null = null;
-  private initialized = false;
+  private initialization: Promise<ElectronAutoUpdaterLike | null> | null = null;
   private prefsPath: string;
 
   constructor() {
@@ -71,10 +73,12 @@ export class AppUpdaterController {
     return this.state;
   }
 
-  private async ensureUpdater(): Promise<ElectronAutoUpdaterLike | null> {
-    if (this.initialized) return this.autoUpdater;
-    this.initialized = true;
+  private ensureUpdater(): Promise<ElectronAutoUpdaterLike | null> {
+    if (!this.initialization) this.initialization = this.initializeUpdater();
+    return this.initialization;
+  }
 
+  private async initializeUpdater(): Promise<ElectronAutoUpdaterLike | null> {
     if (!app.isPackaged) {
       return null;
     }
@@ -85,6 +89,12 @@ export class AppUpdaterController {
         (mod as unknown as { default?: { autoUpdater?: ElectronAutoUpdaterLike } }).default
           ?.autoUpdater) as ElectronAutoUpdaterLike | undefined;
       if (!updater) return null;
+
+      // Pre-1.0.1 installers shipped without app-update.yml. Point those installs
+      // at the same public GitHub releases feed declared in electron-builder.yml.
+      if (!fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) {
+        updater.setFeedURL({ provider: 'github', owner: 'x01Jin', repo: 'lumen' });
+      }
 
       updater.autoDownload = false;
       updater.autoInstallOnAppQuit = true;
@@ -146,7 +156,7 @@ export class AppUpdaterController {
       });
 
       updater.on('error', (err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err || 'Update check failed');
+        const message = formatUpdateError(err, 'Update check failed');
         this.setState({
           stage: 'error',
           checkedAt: Date.now(),
@@ -157,7 +167,7 @@ export class AppUpdaterController {
       this.autoUpdater = updater;
       return updater;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Auto-updater module unavailable';
+      const message = formatUpdateError(err, 'Auto-updater module unavailable');
       this.setState({ stage: 'error', error: message });
       return null;
     }
@@ -199,7 +209,7 @@ export class AppUpdaterController {
       this.setState({ stage: 'checking', error: undefined });
       await updater.checkForUpdates();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to check for updates';
+      const message = formatUpdateError(err, 'Unable to check for updates');
       this.setState({ stage: 'error', checkedAt: Date.now(), error: message });
     }
     return this.state;
@@ -208,13 +218,29 @@ export class AppUpdaterController {
   async downloadUpdate(): Promise<void> {
     const updater = await this.ensureUpdater();
     if (!updater) return;
-    this.setState({ stage: 'downloading', progressPercent: 0, error: undefined });
-    await updater.downloadUpdate();
+    try {
+      this.setState({ stage: 'downloading', progressPercent: 0, error: undefined });
+      await updater.downloadUpdate();
+    } catch (err) {
+      this.setState({
+        stage: 'error',
+        checkedAt: Date.now(),
+        error: formatUpdateError(err, 'Unable to download the update'),
+      });
+    }
   }
 
   quitAndInstall(): void {
     if (!this.autoUpdater) return;
-    this.autoUpdater.quitAndInstall(false, true);
+    try {
+      this.autoUpdater.quitAndInstall(false, true);
+    } catch (err) {
+      this.setState({
+        stage: 'error',
+        checkedAt: Date.now(),
+        error: formatUpdateError(err, 'Unable to install the update'),
+      });
+    }
   }
 
   scheduleStartupCheck(): void {

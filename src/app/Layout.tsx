@@ -46,8 +46,42 @@ export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const pendingGKeyRef = useRef<number>(0);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const [appUpdate, setAppUpdate] = useState<AppUpdateState | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  const [narrowDrawerOpen, setNarrowDrawerOpen] = useState(false);
+  const sidebarExpanded = isNarrow ? narrowDrawerOpen : !collapsed;
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsNarrow(event.matches);
+      setNarrowDrawerOpen(false);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    setNarrowDrawerOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!narrowDrawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setNarrowDrawerOpen(false);
+      sidebarToggleRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [narrowDrawerOpen]);
+
+  const toggleSidebar = () => {
+    if (isNarrow) setNarrowDrawerOpen((open) => !open);
+    else setCollapsed(!collapsed);
+  };
 
   const activeDownloadsCount =
     useLiveQuery(
@@ -131,43 +165,62 @@ export function AppLayout() {
         Skip to main content
       </a>
 
+      {isNarrow && <div aria-hidden="true" className="w-[68px] shrink-0" />}
+      {isNarrow && narrowDrawerOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation drawer"
+          tabIndex={-1}
+          onClick={() => setNarrowDrawerOpen(false)}
+          className="fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[1px]"
+        />
+      )}
+
       {/* Collapsible Left Navigation Rail */}
       <aside
+        id="primary-sidebar"
         aria-label="Primary sidebar"
-        className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-150 dark:border-slate-800/90 dark:bg-[#131820] ${
-          collapsed ? 'w-[68px]' : 'w-[232px]'
-        }`}
+        className={`${isNarrow ? 'fixed inset-y-0 left-0 z-50' : 'sticky top-0'} flex h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-150 dark:border-slate-800/90 dark:bg-[#131820] ${
+          sidebarExpanded ? 'w-[232px]' : 'w-[68px]'
+        } ${isNarrow && narrowDrawerOpen ? 'shadow-2xl shadow-slate-950/40' : ''}`}
       >
         <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5 dark:border-slate-800/90">
-          {!collapsed && (
+          {sidebarExpanded && (
             <span className="text-base font-bold tracking-tight text-slate-950 whitespace-nowrap dark:text-white">
               Lumen
             </span>
           )}
           <button
+            ref={sidebarToggleRef}
             type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? 'Expand navigation rail' : 'Collapse navigation rail'}
+            onClick={toggleSidebar}
+            aria-label={sidebarExpanded ? 'Collapse navigation rail' : 'Expand navigation rail'}
+            aria-expanded={isNarrow ? narrowDrawerOpen : undefined}
+            aria-controls="primary-sidebar"
             className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
-            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            {sidebarExpanded ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
           </button>
         </div>
 
         <div className="p-2.5">
           <button
             type="button"
-            onClick={() => setCommandPaletteOpen(true)}
+            onClick={() => {
+              if (isNarrow) setNarrowDrawerOpen(false);
+              setCommandPaletteOpen(true);
+            }}
             aria-label="Open Command Palette (Ctrl+K)"
+            title={sidebarExpanded ? undefined : 'Quick jump'}
             className={`flex h-9 w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200 ${
-              collapsed ? 'justify-center' : 'justify-between'
+              sidebarExpanded ? 'justify-between' : 'justify-center'
             }`}
           >
             <span className="flex items-center gap-2 whitespace-nowrap">
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {!collapsed && <span>Quick jump</span>}
+              {sidebarExpanded && <span>Quick jump</span>}
             </span>
-            {!collapsed && (
+            {sidebarExpanded && (
               <kbd className="font-mono text-[11px] text-slate-400">Ctrl+K</kbd>
             )}
           </button>
@@ -181,11 +234,14 @@ export function AppLayout() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                title={collapsed ? item.label : undefined}
+                title={sidebarExpanded ? undefined : item.label}
                 aria-label={item.label}
+                onClick={() => {
+                  if (isNarrow) setNarrowDrawerOpen(false);
+                }}
                 className={({ isActive }) =>
                   `flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap transition-colors ${
-                    collapsed ? 'justify-center' : ''
+                    sidebarExpanded ? '' : 'justify-center'
                   } ${
                     isActive
                       ? 'bg-[var(--lumen-accent-soft)] text-[var(--lumen-accent)]'
@@ -194,8 +250,8 @@ export function AppLayout() {
                 }
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                {!collapsed && item.to === '/downloads' && activeDownloadsCount > 0 && (
+                {sidebarExpanded && <span className="flex-1 truncate">{item.label}</span>}
+                {sidebarExpanded && item.to === '/downloads' && activeDownloadsCount > 0 && (
                   <span className="font-mono text-xs tabular-nums text-[var(--lumen-accent)]">
                     {activeDownloadsCount}
                   </span>
@@ -208,15 +264,18 @@ export function AppLayout() {
         <div className="border-t border-slate-200 p-2.5 dark:border-slate-800/90">
           <button
             type="button"
-            onClick={() => setShortcutsModalOpen(true)}
+            onClick={() => {
+              if (isNarrow) setNarrowDrawerOpen(false);
+              setShortcutsModalOpen(true);
+            }}
             aria-label="Keyboard shortcuts"
-            title={collapsed ? 'Shortcuts (?)' : undefined}
+            title={sidebarExpanded ? undefined : 'Shortcuts (?)'}
             className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
-              collapsed ? 'justify-center' : ''
+              sidebarExpanded ? '' : 'justify-center'
             }`}
           >
             <Keyboard className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && (
+            {sidebarExpanded && (
               <>
                 <span className="flex-1 text-left whitespace-nowrap">Shortcuts</span>
                 <kbd className="font-mono text-[11px] text-slate-400">?</kbd>
@@ -228,6 +287,7 @@ export function AppLayout() {
 
       {/* Main Content Viewport */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <div className="pointer-events-none fixed right-4 bottom-4 z-40 flex w-[min(30rem,calc(100vw-2rem))] flex-col gap-2">
         {appUpdate &&
           !updateBannerDismissed &&
           (appUpdate.stage === 'available' ||
@@ -236,7 +296,7 @@ export function AppLayout() {
             <div
               role="status"
               aria-live="polite"
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-100 px-6 py-2 text-xs text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+              className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-xs text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-md dark:border-slate-700 dark:bg-[#1c2430]/95 dark:text-slate-100"
             >
               <div className="flex items-center gap-2 font-medium">
                 {appUpdate.stage === 'downloaded' ? (
@@ -288,7 +348,7 @@ export function AppLayout() {
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-between gap-4 border-b border-slate-200 bg-[var(--lumen-accent-soft)] px-6 py-2 text-xs text-slate-900 dark:border-slate-800 dark:text-slate-100"
+            className="pointer-events-auto flex items-center justify-between gap-4 rounded-xl border border-[var(--lumen-accent)]/35 bg-[#eef2ff]/95 px-4 py-3 text-xs text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-md dark:bg-[#1c2430]/95 dark:text-slate-100"
           >
             <span className="truncate font-medium">
               Updating library ({updateProgress.completed}/{updateProgress.total}): {updateProgress.currentNovel}
@@ -298,6 +358,7 @@ export function AppLayout() {
             </span>
           </div>
         )}
+        </div>
 
         <main id="main-content" className="flex-1 px-6 py-6 lg:px-8">
           <Outlet />

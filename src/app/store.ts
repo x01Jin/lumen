@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS, ACCENT_PRESETS } from '../db/defaults';
 import { loadSettings, saveSettings } from '../db';
-import type { AppSettings, DiagnosticLog } from '../types';
+import {
+  clearPluginCatalogCache,
+  loadPluginCatalogCache,
+  savePluginCatalogCache,
+  type PluginCatalogCache,
+} from '../plugins/catalog-cache';
+import type { AppSettings, DiagnosticLog, PluginManifestItem, PluginRepo } from '../types';
 
 export interface ToastItem {
   id: string;
@@ -31,6 +37,7 @@ interface AppState {
   diagnostics: DiagnosticLog[];
   downloadsPaused: boolean;
   updateProgress: LibraryUpdateProgress;
+  pluginCatalog: PluginCatalogCache | null;
 
   initSettings: () => Promise<void>;
   updateSettings: (updater: (prev: AppSettings) => AppSettings) => Promise<void>;
@@ -45,6 +52,8 @@ interface AppState {
   clearDiagnostics: () => void;
   setDownloadsPaused: (paused: boolean) => void;
   setUpdateProgress: (progress: Partial<LibraryUpdateProgress>) => void;
+  savePluginCatalog: (repos: PluginRepo[], items: PluginManifestItem[]) => Promise<void>;
+  clearPluginCatalog: () => Promise<void>;
 }
 
 export function applyAppearanceToDocument(settings: AppSettings): void {
@@ -84,6 +93,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toasts: [],
   diagnostics: [],
   downloadsPaused: false,
+  pluginCatalog: null,
   updateProgress: {
     running: false,
     total: 0,
@@ -94,9 +104,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   initSettings: async () => {
-    const loaded = await loadSettings();
+    const [loaded, pluginCatalog] = await Promise.all([
+      loadSettings(),
+      loadPluginCatalogCache(),
+    ]);
     applyAppearanceToDocument(loaded);
-    set({ settings: loaded, settingsLoaded: true });
+    set({ settings: loaded, settingsLoaded: true, pluginCatalog });
   },
 
   updateSettings: async (updater) => {
@@ -150,4 +163,14 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setUpdateProgress: (progress) =>
     set((s) => ({ updateProgress: { ...s.updateProgress, ...progress } })),
+
+  savePluginCatalog: async (repos, items) => {
+    const pluginCatalog = await savePluginCatalogCache(repos, items);
+    set({ pluginCatalog });
+  },
+
+  clearPluginCatalog: async () => {
+    await clearPluginCatalogCache();
+    set({ pluginCatalog: null });
+  },
 }));

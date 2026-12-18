@@ -61,7 +61,7 @@ function createHardenedSolverWindow(
     minHeight: 420,
     show,
     parent: parentWindow && !parentWindow.isDestroyed() ? parentWindow : undefined,
-    title: 'Lumen — Verify Source (closes automatically)',
+    title: 'Lumen | Verify Source (closes automatically)',
     autoHideMenuBar: true,
     backgroundColor: '#0f1219',
     webPreferences: {

@@ -56,8 +56,8 @@ LNReader plugins are executable JavaScript, not declarative configuration. Lumen
 
 This repository includes two GitHub Actions workflows:
 
-- **`.github/workflows/ci.yml`** — Runs TypeScript checks (web + Electron), unit tests, and desktop builds on Ubuntu, then builds and verifies the Windows installers on Windows for every push to `main` and pull request.
-- **`.github/workflows/release.yml`** — Validates the tag against `package.json`, builds and verifies Windows, macOS, and Linux packages independently, and publishes the checked artifacts and SHA-256 checksums only after every platform succeeds.
+- **`.github/workflows/ci.yml`**: Runs TypeScript checks (web + Electron), unit tests, and desktop builds on Ubuntu, then builds and verifies the Windows installers on Windows for every push to `main` and pull request.
+- **`.github/workflows/release.yml`**: Validates the tag against `package.json`, builds and verifies Windows, macOS, and Linux packages independently, and publishes the checked artifacts and SHA-256 checksums only after every platform succeeds.
 
 ### Publishing a New Release
 
@@ -72,6 +72,8 @@ This repository includes two GitHub Actions workflows:
 5. Installed copies of Lumen check GitHub Releases on launch (and on demand under **Settings → General → App Updates**), letting users switch between **Stable** and **Beta** channels, download updates in the background, and restart to install. The Windows setup executable and Linux AppImage are the update-capable builds; macOS automatic updates require a signed app.
 
 `electron-builder.yml` contains an explicit GitHub publish block for `x01Jin/lumen`. The release workflow builds with `--publish never`, so electron-builder still embeds `resources/app-update.yml` and emits the channel manifest, but uploads are controlled by the final publish job using the workflow's scoped `GITHUB_TOKEN`.
+
+Every candidate release must pass the package verification on Windows, macOS, and Linux before publication. The verification checks the embedded `app-update.yml` and confirms that each `latest*.yml` manifest points to an uploaded artifact with a matching hash. The updater also falls back to the explicit public GitHub feed when an older installation is missing its metadata. The v1.0.0 Windows installer shipped without that metadata and is deprecated; users must install v1.0.1 or newer once. Installed copies after that can use the in-app updater.
 
 ### Code signing
 

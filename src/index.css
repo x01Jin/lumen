@@ -95,21 +95,13 @@
   top: 16px;
 }
 
-/* Custom thin scrollbars */
+/* Native gutters are removed; OverlayScrollbars paints floating thumbs above the viewport. */
+* {
+  scrollbar-width: none;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.55);
+  display: none;
+  width: 0;
+  height: 0;
 }
