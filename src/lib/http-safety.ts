@@ -191,6 +191,10 @@ export async function safeFetchWithRedirects(
   }
 ): Promise<SafeFetchResult> {
   const fetcher: FetchImpl = options.fetchImpl ?? ((u, init) => fetch(u, init));
+  const requestedTimeoutMs = Number(options.timeoutMs);
+  const timeoutMs = Number.isFinite(requestedTimeoutMs)
+    ? Math.min(MAX_TIMEOUT_MS, Math.max(1, requestedTimeoutMs))
+    : DEFAULT_TIMEOUT_MS;
   let currentUrl = initialUrl;
   let method = options.method.toUpperCase();
   let body = options.body;
@@ -204,10 +208,10 @@ export async function safeFetchWithRedirects(
       kind: 'timeout',
       url: currentUrl,
       elapsedMs: Date.now() - startedAt,
-      timeoutMs: options.timeoutMs,
+      timeoutMs,
     });
     controller.abort(timeoutError);
-  }, options.timeoutMs);
+  }, timeoutMs);
 
   const dispose = () => {
     if (timerActive) {

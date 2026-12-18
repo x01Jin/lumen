@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -158,9 +159,10 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    const indexHtml = await readFile(path.join(distDir, 'index.html'), 'utf8');
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.type('html').send(indexHtml);
     });
   }
 

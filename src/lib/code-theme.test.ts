@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DomUtils, parseDocument } from 'htmlparser2';
 import { highlightCodeThemeProse } from './code-theme';
 
 function textOf(html: string): string {
-  return html.replace(/<[^>]*>/g, '');
+  return DomUtils.textContent(parseDocument(html));
 }
 
 test('code theme highlighting preserves the chapter text exactly', () => {

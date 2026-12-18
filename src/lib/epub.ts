@@ -1,4 +1,7 @@
 import JSZip from 'jszip';
+import { parseDocument } from 'htmlparser2';
+
+type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
 export interface EpubExportChapter {
   id: number;
@@ -66,7 +69,7 @@ function htmlToXhtmlBody(html: string): string {
 
 export async function generateEpub3(input: EpubExportInput): Promise<Uint8Array> {
   const zip = new JSZip();
-  const uid = `urn:uuid:lumen-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const uid = `urn:uuid:${globalThis.crypto.randomUUID()}`;
   const modified = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const lang = input.language || 'en';
 
@@ -238,19 +241,50 @@ function resolveZipPath(baseFile: string, relative: string): string {
   return out.join('/');
 }
 
+function collectNodeText(node: DomNode, chunks: string[]): void {
+  if (node.type === 'text') {
+    chunks.push(node.data);
+    return;
+  }
+  if (node.type !== 'tag' && node.type !== 'root' && node.type !== 'cdata') return;
+  if (node.type === 'tag' && (node.name === 'script' || node.name === 'style')) return;
+  for (const child of node.children || []) collectNodeText(child, chunks);
+}
+
+/**
+ * Read the first matching XML element's text nodes. The parser resolves XML
+ * references once; metadata stays plain text and is XML-escaped on export or
+ * escaped by React when displayed.
+ */
 function getTagText(xml: string, tagName: string): string {
-  const re = new RegExp(`<(?:[a-z0-9_-]+:)?${tagName}[^>]*>([\\s\\S]*?)<\\/(?:[a-z0-9_-]+:)?${tagName}>`, 'i');
-  const m = xml.match(re);
-  if (!m) return '';
-  return m[1]
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .trim();
+  const document = parseDocument(xml, { xmlMode: true });
+  const wanted = tagName.toLowerCase();
+  let match: DomNode | undefined;
+
+  const visit = (node: DomNode): void => {
+    if (match || (node.type !== 'tag' && node.type !== 'root')) return;
+    if (node.type === 'tag') {
+      const localName = node.name.toLowerCase().split(':').pop();
+      if (localName === wanted) {
+        match = node;
+        return;
+      }
+    }
+    for (const child of node.children || []) visit(child);
+  };
+
+  visit(document);
+  if (!match) return '';
+  const chunks: string[] = [];
+  collectNodeText(match, chunks);
+  return chunks.join('').trim();
+}
+
+function plainTextFromMarkup(markup: string): string {
+  const document = parseDocument(markup);
+  const chunks: string[] = [];
+  collectNodeText(document, chunks);
+  return chunks.join('').trim();
 }
 
 export async function parseEpubArchive(data: ArrayBuffer | Uint8Array): Promise<ImportedEpub> {
@@ -330,7 +364,7 @@ export async function parseEpubArchive(data: ArrayBuffer | Uint8Array): Promise<
         let lm: RegExpExecArray | null;
         while ((lm = linkRegex.exec(navXml)) !== null) {
           const targetPath = resolveZipPath(navZipPath, decodeURIComponent(lm[1]));
-          const label = lm[2].replace(/<[^>]+>/g, '').trim();
+          const label = plainTextFromMarkup(lm[2]);
           if (label && !titleByPath.has(targetPath)) {
             titleByPath.set(targetPath, label);
           }
@@ -344,7 +378,7 @@ export async function parseEpubArchive(data: ArrayBuffer | Uint8Array): Promise<
         const npRegex = /<navPoint[\s\S]*?<text>([\s\S]*?)<\/text>[\s\S]*?<content[^>]+src=["']([^"']+)["']/gi;
         let nm: RegExpExecArray | null;
         while ((nm = npRegex.exec(ncxXml)) !== null) {
-          const label = nm[1].replace(/<[^>]+>/g, '').trim();
+          const label = plainTextFromMarkup(nm[1]);
           const targetPath = resolveZipPath(ncxZipPath, decodeURIComponent(nm[2]));
           if (label && !titleByPath.has(targetPath)) {
             titleByPath.set(targetPath, label);
