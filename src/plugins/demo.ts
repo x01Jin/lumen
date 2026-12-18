@@ -52,7 +52,7 @@ const DEMO_ILLUSTRATION_SVG = `data:image/svg+xml;charset=utf-8,${encodeURICompo
     <polygon points="390,320 530,195 640,320" fill="#0f172a"/>
     <rect x="298" y="106" width="16" height="58" fill="#cbd5e1"/>
     <circle cx="306" cy="100" r="8" fill="#f59e0b"/>
-    <text x="320" y="294" text-anchor="middle" fill="#cbd5e1" font-family="Georgia, serif" font-size="14">Plate I — The Clockwork Observatory at Dusk</text>
+    <text x="320" y="294" text-anchor="middle" fill="#cbd5e1" font-family="Georgia, serif" font-size="14">Plate I: The Clockwork Observatory at Dusk</text>
   </svg>`
 )}`;
 
@@ -99,12 +99,12 @@ const DEMO_NOVELS: DemoNovelData[] = [
         chapterNumber: 1,
         releaseTime: '2026-10-02',
         html: `
-          <p>Rain arrived in Veridia the way quiet guests arrive at a library—first a hush along the slate eaves, then a steady silver rhythm against the tall mullioned panes. Ren leaned closer to the workbench, adjusting the loupe over his left eye until the escapement wheel looked large enough to walk across.</p>
+          <p>Rain arrived in Veridia the way quiet guests arrive at a library: first a hush along the slate eaves, then a steady silver rhythm against the tall mullioned panes. Ren leaned closer to the workbench, adjusting the loupe over his left eye until the escapement wheel looked large enough to walk across.</p>
           <p>The pocket watch had no maker's mark. Only a hairline engraving inside the dust cover: <em>Seven minutes owed to the tide.</em></p>
           <p>---</p>
           <p>"You are winding it backward again," called Master Lin from the upper gallery, her voice echoing softly off the brass astrolabes suspended from the dome. "A timepiece remembers how you treat its mainspring."</p>
           <p>"I did not wind it at all," Ren replied, setting down his tweezers. "Look at the balance wheel. Every time the harbor bell rings the quarter hour, this dial loses exactly seven minutes and stops trembling."</p>
-          <figure><img src="${DEMO_ILLUSTRATION_SVG}" alt="The Clockwork Observatory silhouetted against twilight mountains" /><figcaption>Plate I — The Observatory above Veridia Harbor</figcaption></figure>
+          <figure><img src="${DEMO_ILLUSTRATION_SVG}" alt="The Clockwork Observatory silhouetted against twilight mountains" /><figcaption>Plate I: The Observatory above Veridia Harbor</figcaption></figure>
           <p>Lin descended the spiral stair with a lantern hooked over her wrist. When she held the watch beside the brass chronometer bolted to the central pillar, even the ticking seemed to hesitate. Outside, the mist parted just long enough to reveal the empty stone cradle where the harbor bell had hung for three hundred years.</p>
           <p>Ren closed the cover with a crisp snap. Somewhere below the terraces, someone was already spending the missing minutes.</p>
         `,
@@ -118,7 +118,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
           <p>By dusk the canal boats carried amber glass lanterns at their prows, turning the dark water into ribbons of copper. Ren carried the observatory ledger tucked beneath his wool coat, its stitched vellum pages still smelling of linseed oil and cedar smoke.</p>
           <p>At the third stone bridge, a cartographer named Mira waited beside a stack of brass map tubes. She did not greet him with pleasantries; instead she unrolled a harbor chart drawn in iron-gall ink and pinned its corners with copper coins.</p>
           <blockquote>"Three clocks stopped last Tuesday," Mira murmured, tracing the quay with a gloved finger. "Not at noon. At seven minutes before noon. Every vessel moored along Pier Four drifted two cable-lengths seaward without a single sailor feeling the current shift."</blockquote>
-          <p>Ren opened the ledger to the year 1842. The handwriting on the margin was unmistakable—the same slanted script etched inside the nameless pocket watch. Beneath a column of tidal tables, a single line had been underlined twice: <em>When the bell falls silent, check the glass foundry beneath the sluice gate.</em></p>
+          <p>Ren opened the ledger to the year 1842. The handwriting on the margin was unmistakable: the same slanted script etched inside the nameless pocket watch. Beneath a column of tidal tables, a single line had been underlined twice: <em>When the bell falls silent, check the glass foundry beneath the sluice gate.</em></p>
           <p>They folded the map as the canal lock groaned open, cold air rolling up from the stone arches like a breath held too long.</p>
         `,
       },
@@ -129,7 +129,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
         releaseTime: '2026-10-16',
         html: `
           <p>The old glassworks sat half-submerged behind the northern sluice, its brick chimneys draped in damp ivy. Inside, the annealing ovens had been cold for decades, yet a faint warmth radiated from the central floor tiles.</p>
-          <p>Mira lifted her lantern. Rows of concave lenses rested in velvet-lined crates, each ground to a curvature too steep for any lighthouse or telescope. When Ren held the pocket watch near the largest lens, the second hand leaped forward—ticking with a clear, resonant chime that sounded unmistakably like a distant bronze bell.</p>
+          <p>Mira lifted her lantern. Rows of concave lenses rested in velvet-lined crates, each ground to a curvature too steep for any lighthouse or telescope. When Ren held the pocket watch near the largest lens, the second hand leaped forward, ticking with a clear, resonant chime that sounded unmistakably like a distant bronze bell.</p>
           <p>"It is not measuring time," Ren whispered. "It is focusing it."</p>
           <p>From the shadow of the brick kiln stepped a tall figure in a salt-stained coat, holding a tuning fork whose prongs hummed without ever being struck. "You are two days early, young archivist," the stranger said calmly. "Fortunately, the tide is patient."</p>
         `,
@@ -188,7 +188,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
         html: `
           <p>Every Thursday afternoon, old Mr. Fujimoto brought over offcuts of linen thread and marbled endpapers. In exchange, Satsuki poured him a tall mug of genmaicha and listened while he grumbled about modern glue bindings.</p>
           <p>"A book should open flat on a knee," he insisted, tapping the counter. "If the spine fights the reader, the reader forgets the story."</p>
-          <p>That afternoon, a folded paper crane fluttered down from the lintel and landed squarely on his palm—carrying three words written in pale blue ink that made the old bookbinder smile for the first time all winter.</p>
+          <p>That afternoon, a folded paper crane fluttered down from the lintel and landed squarely on his palm, carrying three words written in pale blue ink that made the old bookbinder smile for the first time all winter.</p>
         `,
       },
       {
@@ -231,7 +231,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
         releaseTime: '2026-11-12',
         html: `
           <p>Space was rarely silent inside a survey skiff. There was the steady purr of the carbon-dioxide scrubbers, the soft click of the gyroscopes trimming attitude, and the low static hiss of the wideband receiver scanning for dead transponders.</p>
-          <p>Tomas sipped lukewarm coffee from a baffled bulb and watched Beacon 44-South drift across the optical feed—a silver dodecahedron tumbling once every nineteen seconds. Except its antenna dish was not tumbling. It was tracking his hull.</p>
+          <p>Tomas sipped lukewarm coffee from a baffled bulb and watched Beacon 44-South drift across the optical feed: a silver dodecahedron tumbling once every nineteen seconds. Except its antenna dish was not tumbling. It was tracking his hull.</p>
           <p>Then the speakers cleared, and a Chopin nocturne filled the cockpit, each pause clipped into crisp dots and dashes spelling out a set of orbital coordinates two hundred kilometers deeper into the dust cloud.</p>
         `,
       },
@@ -242,7 +242,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
         releaseTime: '2026-11-19',
         html: `
           <p>Plotting a burn through a trojan dust pocket meant trusting lidar echoes over star charts. Tomas nudged the reaction thrusters in half-second pulses, watching silver grit sparkle across the forward viewport like snow in headlights.</p>
-          <p>Emerging from the veil, the habitat looked less like a station and more like a brass greenhouse spun around a hollow asteroid. Its docking ring flashed a welcoming amber strobe, and the radio shifted to a human voice—calm, unhurried, and unmistakably amused.</p>
+          <p>Emerging from the veil, the habitat looked less like a station and more like a brass greenhouse spun around a hollow asteroid. Its docking ring flashed a welcoming amber strobe, and the radio shifted to a human voice: calm, unhurried, and unmistakably amused.</p>
           <p>"Welcome to Conservatory Nine, Navigator. Wipe your boots before entering the atrium; the ferns hate static."</p>
         `,
       },
@@ -265,7 +265,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
     status: 'Hiatus',
     rating: 4.5,
     summary:
-      'In a desert empire where every spoken spell burns a page of the caster’s own memory, a quiet archivist restores forbidden folios from cinders—one borrowed recollection at a time.',
+      'In a desert empire where every spoken spell burns a page of the caster’s own memory, a quiet archivist restores forbidden folios from cinders, one borrowed recollection at a time.',
     popularRank: 4,
     latestRank: 4,
     demoChapters: [
@@ -286,7 +286,7 @@ const DEMO_NOVELS: DemoNovelData[] = [
         releaseTime: '2026-06-18',
         html: `
           <p>Before dawn, caravans crossed the salt flats by starlight to spare the pack beasts the midday glare. Lyra rode at the rear with two iron-bound scroll cases strapped to her saddle, listening to the rhythmic crunch of hooves over crusted brine.</p>
-          <p>On the horizon, the ruins of the forgotten archive shimmered like glass—tall arches rising from a dry seabed where no map showed even a well.</p>
+          <p>On the horizon, the ruins of the forgotten archive shimmered like glass: tall arches rising from a dry seabed where no map showed even a well.</p>
         `,
       },
     ],

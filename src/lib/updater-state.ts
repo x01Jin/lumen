@@ -34,6 +34,14 @@ export function createInitialUpdateState(
   };
 }
 
+export function formatUpdateError(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : String(error || fallback);
+  if (/ENOENT.*app-update\.yml|app-update\.yml.*ENOENT/i.test(message)) {
+    return 'This installation is missing its update metadata. Install the latest Lumen release once to enable updates here.';
+  }
+  return message;
+}
+
 export function normalizeReleaseNotes(notes: unknown): string | undefined {
   if (typeof notes === 'string') return notes.trim() || undefined;
   if (Array.isArray(notes)) {

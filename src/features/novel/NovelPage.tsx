@@ -289,7 +289,7 @@ export function NovelPage() {
     const added = await downloadManager.enqueue(novelId, ids);
     setDownloadMenuOpen(false);
     useAppStore.getState().addToast({
-      message: added > 0 ? `Queued ${added} chapter(s) in range ${s}–${e}.` : 'No undownloaded chapters in range.',
+      message: added > 0 ? `Queued ${added} chapter(s) in range ${s} to ${e}.` : 'No undownloaded chapters in range.',
       variant: 'info',
     });
   };
@@ -356,7 +356,7 @@ export function NovelPage() {
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back
@@ -368,7 +368,7 @@ export function NovelPage() {
                 type="button"
                 onClick={() => void handleRefresh()}
                 disabled={refreshing}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 Refresh
@@ -376,7 +376,7 @@ export function NovelPage() {
               <button
                 type="button"
                 onClick={() => void handleOpenOriginal()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Original
@@ -386,7 +386,7 @@ export function NovelPage() {
           <button
             type="button"
             onClick={() => void handleCopyLink()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <Copy className="h-3.5 w-3.5" />
             Copy link
@@ -399,7 +399,7 @@ export function NovelPage() {
               setEditSummary(novel.customSummary ?? novel.summary ?? '');
               setEditModalOpen(true);
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <Edit3 className="h-3.5 w-3.5" />
             Edit details
@@ -407,7 +407,7 @@ export function NovelPage() {
           <button
             type="button"
             onClick={() => setEpubModalOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <FileDown className="h-3.5 w-3.5" />
             Export EPUB
@@ -780,7 +780,7 @@ export function NovelPage() {
                               type="button"
                               onClick={() => void downloadManager.deleteChapterDownload(ch.id!)}
                               aria-label={`Delete downloaded ${ch.name}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 hover:bg-rose-50 hover:text-rose-600 dark:text-emerald-400 dark:hover:bg-rose-950/40"
+                              className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 hover:bg-rose-50 hover:text-rose-600 dark:text-emerald-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -805,7 +805,7 @@ export function NovelPage() {
                         <span className="tabular-nums">
                           Missing {gap.missingCount === 1
                             ? `chapter ${gap.missingStart}`
-                            : `${gap.missingCount} chapters (${gap.missingStart}–${gap.missingEnd})`}
+                            : `${gap.missingCount} chapters (${gap.missingStart} to ${gap.missingEnd})`}
                         </span>
                       </div>
                     )}
