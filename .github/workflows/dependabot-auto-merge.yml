@@ -1,0 +1,48 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    name: Auto-merge grouped Dependabot PR
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enable auto-merge for grouped minor and patch updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No pull request associated with this run."
+            exit 0
+          fi
+
+          author="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .user.login)"
+          if [ "$author" != "dependabot[bot]" ]; then
+            echo "PR #$PR_NUMBER is authored by $author, skipping."
+            exit 0
+          fi
+
+          case "$HEAD_REF" in
+            dependabot/npm_and_yarn/npm-minor-and-patch*|dependabot/github_actions/github-actions*)
+              gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --auto
+              ;;
+            *)
+              echo "PR #$PR_NUMBER ($HEAD_REF) is not a grouped update, skipping."
+              ;;
+          esac
