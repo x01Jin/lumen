@@ -31,7 +31,7 @@ async function createServer() {
 
   app.post('/api/proxy', async (req: Request, res: Response) => {
     try {
-      const { url, method = 'GET', headers = {}, body, timeout } = req.body as {
+      const { url, method = 'GET', headers = {}, body, timeout } = (req.body ?? {}) as {
         url?: string;
         method?: string;
         headers?: Record<string, string>;
@@ -161,7 +161,7 @@ async function createServer() {
     const distDir = path.resolve(__dirname, 'dist');
     const indexHtml = await readFile(path.join(distDir, 'index.html'), 'utf8');
     app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('/{*splat}', (_req: Request, res: Response) => {
       res.type('html').send(indexHtml);
     });
   }
