@@ -55,3 +55,17 @@ test('the Code Editor reader theme is a separate palette with AA contrast', () =
   assert.equal(DEFAULT_SETTINGS.reader.theme, 'light');
   assert.equal(DEFAULT_SETTINGS.reader.followSystemTheme, true);
 });
+
+test('Code Editor mode hides chapter illustrations by default and respects opt-in setting', () => {
+  assert.equal(DEFAULT_SETTINGS.reader.codeModeAutoShowImages, false);
+
+  const migrated = mergeWithDefaultSettings({
+    reader: { ...DEFAULT_SETTINGS.reader, codeModeAutoShowImages: undefined as unknown as boolean },
+  });
+  assert.equal(migrated.reader.codeModeAutoShowImages, false);
+
+  const optedIn = mergeWithDefaultSettings({
+    reader: { ...DEFAULT_SETTINGS.reader, codeModeAutoShowImages: true },
+  });
+  assert.equal(optedIn.reader.codeModeAutoShowImages, true);
+});

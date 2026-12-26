@@ -1,10 +1,12 @@
 import { app, BrowserWindow } from 'electron';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   createInitialUpdateState,
   formatUpdateError,
   normalizeReleaseNotes,
+  shouldCleanupPendingUpdate,
   type AppUpdateState,
   type UpdateChannel,
 } from '../src/lib/updater-state';
@@ -238,9 +240,23 @@ export class AppUpdaterController {
   }
 
   quitAndInstall(): void {
-    if (!this.autoUpdater) return;
+    if (!this.autoUpdater || this.state.stage === 'installing') return;
     try {
-      this.autoUpdater.quitAndInstall(false, true);
+      this.setState({ stage: 'installing', error: undefined });
+      // Give the renderer a brief tick to show the installing state before quitting.
+      // isSilent=true runs NSIS silently (/S) with zero wizard clicks, and
+      // isForceRunAfter=true automatically relaunches Lumen as soon as it finishes.
+      setTimeout(() => {
+        try {
+          this.autoUpdater?.quitAndInstall(true, true);
+        } catch (err) {
+          this.setState({
+            stage: 'error',
+            checkedAt: Date.now(),
+            error: formatUpdateError(err, 'Unable to install the update'),
+          });
+        }
+      }, 150);
     } catch (err) {
       this.setState({
         stage: 'error',
@@ -250,8 +266,60 @@ export class AppUpdaterController {
     }
   }
 
+  /**
+   * Removes leftover installers from electron-updater's pending cache once the
+   * app is already running that version (or newer) so old 120 MB setup files
+   * do not linger on disk after a successful update.
+   */
+  cleanupStalePendingUpdates(): void {
+    if (!app.isPackaged) return;
+    const cacheDirName = `${app.getName()}-updater`;
+    const roots = new Set<string>();
+    if (process.platform === 'win32') {
+      const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+      roots.add(path.join(localAppData, cacheDirName, 'pending'));
+      roots.add(path.join(localAppData, 'lumen-reader-updater', 'pending'));
+    } else if (process.platform === 'darwin') {
+      const caches = path.join(os.homedir(), 'Library', 'Caches');
+      roots.add(path.join(caches, cacheDirName, 'pending'));
+      roots.add(path.join(caches, 'lumen-reader-updater', 'pending'));
+    } else {
+      const xdgCache = process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache');
+      roots.add(path.join(xdgCache, cacheDirName, 'pending'));
+      roots.add(path.join(xdgCache, 'lumen-reader-updater', 'pending'));
+    }
+
+    const currentVersion = app.getVersion();
+    for (const pendingDir of roots) {
+      try {
+        if (!fs.existsSync(pendingDir)) continue;
+        const infoPath = path.join(pendingDir, 'update-info.json');
+        let pendingVersion: string | undefined;
+        if (fs.existsSync(infoPath)) {
+          const parsed = JSON.parse(fs.readFileSync(infoPath, 'utf8')) as {
+            fileName?: string;
+            version?: string;
+          };
+          pendingVersion = parsed.version;
+          if (!pendingVersion && typeof parsed.fileName === 'string') {
+            const match = parsed.fileName.match(/(\d+\.\d+\.\d+(?:-beta\.\d+)?)/);
+            pendingVersion = match?.[1];
+          }
+        }
+        if (shouldCleanupPendingUpdate(pendingVersion, currentVersion)) {
+          for (const entry of fs.readdirSync(pendingDir)) {
+            fs.rmSync(path.join(pendingDir, entry), { recursive: true, force: true });
+          }
+        }
+      } catch {
+        // Never block startup on cache cleanup
+      }
+    }
+  }
+
   scheduleStartupCheck(): void {
     if (!app.isPackaged) return;
+    this.cleanupStalePendingUpdates();
     setTimeout(() => {
       void this.checkForUpdates();
     }, 12_000);
