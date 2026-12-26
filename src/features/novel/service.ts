@@ -2,6 +2,7 @@ import { db } from '../../db';
 import { pluginLoader } from '../../plugins/loader';
 import { extractChapterNumber, normalizeStatus } from '../../lib/chapter-utils';
 import { useAppStore } from '../../app/store';
+import { downloadManager } from '../downloads/manager';
 import type { Chapter, Novel } from '../../types';
 
 /**
@@ -127,7 +128,6 @@ export async function fetchAndSyncNovel(
     settings.downloads.autoDownloadNewChapters &&
     newChapterIds.length > 0
   ) {
-    const { downloadManager } = await import('../downloads/manager');
     await downloadManager.enqueue(novelId, newChapterIds);
   }
 

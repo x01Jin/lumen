@@ -335,61 +335,123 @@ export function SettingsPage() {
                 </div>
 
                 {platform.capabilities.autoUpdate ? (
-                  <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+                  <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-900/50">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-700 dark:text-slate-300">
-                        {updateState?.stage === 'checking' && 'Checking GitHub Releases...'}
-                        {updateState?.stage === 'available' &&
-                          `Version ${updateState.availableVersion || ''} is available.`}
-                        {updateState?.stage === 'downloading' &&
-                          `Downloading update (${updateState.progressPercent ?? 0}%)...`}
-                        {updateState?.stage === 'downloaded' &&
-                          `Version ${updateState.availableVersion || ''} downloaded and ready to install.`}
-                        {updateState?.stage === 'not-available' &&
-                          (updateState.error || 'You are on the latest version.')}
-                        {updateState?.stage === 'error' &&
-                          (updateState.error || 'Update check failed.')}
-                        {(!updateState || updateState.stage === 'idle') &&
-                          'Checks GitHub Releases automatically on launch.'}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          {updateState?.stage === 'checking' && 'Checking for updates...'}
+                          {updateState?.stage === 'available' &&
+                            `Lumen ${updateState.availableVersion || ''} is ready to download.`}
+                          {updateState?.stage === 'downloading' &&
+                            `Downloading Lumen ${updateState.availableVersion || ''} (${updateState.progressPercent ?? 0}%)${
+                              updateState.bytesPerSecond
+                                ? ` · ${formatBytes(updateState.bytesPerSecond)}/s`
+                                : ''
+                            }`}
+                          {updateState?.stage === 'downloaded' &&
+                            `Lumen ${updateState.availableVersion || ''} is ready to install.`}
+                          {updateState?.stage === 'installing' &&
+                            'Installing update and restarting Lumen...'}
+                          {updateState?.stage === 'not-available' &&
+                            (updateState.error || 'You are up to date.')}
+                          {updateState?.stage === 'error' &&
+                            (updateState.error || 'Could not check for updates.')}
+                          {(!updateState || updateState.stage === 'idle') &&
+                            'Lumen checks for updates automatically when you open the app.'}
+                        </span>
+                        {updateState?.stage === 'downloaded' && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Lumen will close, install silently, and reopen automatically.
+                          </p>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2">
                         {updateState?.stage === 'available' && (
                           <button
                             type="button"
                             onClick={() => void platform.updater.downloadUpdate()}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-3 font-medium text-[var(--lumen-accent-fg)]"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-3 font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
                           >
                             <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />
-                            Download
+                            Download update
                           </button>
                         )}
                         {updateState?.stage === 'downloaded' && (
                           <button
                             type="button"
                             onClick={() => void platform.updater.quitAndInstall()}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-3 font-medium text-[var(--lumen-accent-fg)]"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-3 font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
                           >
                             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                            Restart &amp; install
+                            Restart &amp; update
                           </button>
                         )}
                         <button
                           type="button"
-                          disabled={updateState?.stage === 'checking' || updateState?.stage === 'downloading'}
+                          disabled={
+                            updateState?.stage === 'checking' ||
+                            updateState?.stage === 'downloading' ||
+                            updateState?.stage === 'installing'
+                          }
                           onClick={() =>
                             void platform.updater.checkForUpdates().then((s) => setUpdateState(s))
                           }
                           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
                         >
-                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${
+                              updateState?.stage === 'checking' || updateState?.stage === 'installing'
+                                ? 'animate-spin'
+                                : ''
+                            }`}
+                            aria-hidden="true"
+                          />
                           Check for updates
                         </button>
                       </div>
                     </div>
+                    {updateState?.stage === 'downloading' && (
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                        role="progressbar"
+                        aria-valuenow={updateState.progressPercent ?? 0}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Update download progress"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[var(--lumen-accent)] transition-[width] duration-200"
+                          style={{ width: `${Math.min(100, Math.max(2, updateState.progressPercent ?? 0))}%` }}
+                        />
+                      </div>
+                    )}
                     {updateState?.releaseNotes && (
-                      <p className="whitespace-pre-wrap border-t border-slate-200 pt-2 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                        {updateState.releaseNotes}
-                      </p>
+                      <div className="max-h-48 space-y-1.5 overflow-y-auto border-t border-slate-200 pt-2.5 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                        {updateState.releaseNotes.split('\n').map((line, idx) => {
+                          const trimmed = line.trim();
+                          if (!trimmed) return null;
+                          if (trimmed.startsWith('- ')) {
+                            return (
+                              <div key={idx} className="flex gap-1.5 pl-1">
+                                <span className="select-none text-slate-400">•</span>
+                                <span>{trimmed.slice(2)}</span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <p
+                              key={idx}
+                              className={
+                                idx === 0
+                                  ? 'font-semibold text-slate-800 dark:text-slate-100'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }
+                            >
+                              {trimmed}
+                            </p>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 ) : (

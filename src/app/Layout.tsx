@@ -446,55 +446,75 @@ export function AppLayout() {
             !updateBannerDismissed &&
             (appUpdate.stage === 'available' ||
               appUpdate.stage === 'downloading' ||
-              appUpdate.stage === 'downloaded') && (
+              appUpdate.stage === 'downloaded' ||
+              appUpdate.stage === 'installing') && (
               <div
                 role="status"
                 aria-live="polite"
-                className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-xs text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-md dark:border-slate-700 dark:bg-[#1c2430]/95 dark:text-slate-100"
+                className="pointer-events-auto space-y-2 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 text-xs text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-md dark:border-slate-700 dark:bg-[#1c2430]/95 dark:text-slate-100"
               >
-                <div className="flex items-center gap-2 font-medium">
-                  {appUpdate.stage === 'downloaded' ? (
-                    <RefreshCw className="h-3.5 w-3.5 text-[var(--lumen-accent)]" aria-hidden="true" />
-                  ) : (
-                    <ArrowDownToLine className="h-3.5 w-3.5 text-[var(--lumen-accent)]" aria-hidden="true" />
-                  )}
-                  <span>
-                    {appUpdate.stage === 'available' &&
-                      `Lumen ${appUpdate.availableVersion || ''} is available.`}
-                    {appUpdate.stage === 'downloading' &&
-                      `Downloading Lumen ${appUpdate.availableVersion || ''} (${appUpdate.progressPercent ?? 0}%)...`}
-                    {appUpdate.stage === 'downloaded' &&
-                      `Lumen ${appUpdate.availableVersion || ''} is ready to install.`}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 font-medium">
+                    {appUpdate.stage === 'downloaded' || appUpdate.stage === 'installing' ? (
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 text-[var(--lumen-accent)] ${
+                          appUpdate.stage === 'installing' ? 'animate-spin' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ArrowDownToLine className="h-3.5 w-3.5 text-[var(--lumen-accent)]" aria-hidden="true" />
+                    )}
+                    <span>
+                      {appUpdate.stage === 'available' &&
+                        `Lumen ${appUpdate.availableVersion || ''} is available.`}
+                      {appUpdate.stage === 'downloading' &&
+                        `Downloading Lumen ${appUpdate.availableVersion || ''} (${appUpdate.progressPercent ?? 0}%)...`}
+                      {appUpdate.stage === 'downloaded' &&
+                        `Lumen ${appUpdate.availableVersion || ''} is ready to install.`}
+                      {appUpdate.stage === 'installing' &&
+                        'Installing update and restarting Lumen...'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {appUpdate.stage === 'available' && (
+                      <button
+                        type="button"
+                        onClick={() => void platform.updater.downloadUpdate()}
+                        className="h-7 rounded-md bg-[var(--lumen-accent)] px-2.5 text-xs font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
+                      >
+                        Download update
+                      </button>
+                    )}
+                    {appUpdate.stage === 'downloaded' && (
+                      <button
+                        type="button"
+                        onClick={() => void platform.updater.quitAndInstall()}
+                        className="h-7 rounded-md bg-[var(--lumen-accent)] px-2.5 text-xs font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
+                      >
+                        Restart &amp; update
+                      </button>
+                    )}
+                    {appUpdate.stage !== 'installing' && (
+                      <button
+                        type="button"
+                        onClick={() => setUpdateBannerDismissed(true)}
+                        aria-label="Dismiss update notification"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {appUpdate.stage === 'available' && (
-                    <button
-                      type="button"
-                      onClick={() => void platform.updater.downloadUpdate()}
-                      className="h-7 rounded-md bg-[var(--lumen-accent)] px-2.5 text-xs font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
-                    >
-                      Download update
-                    </button>
-                  )}
-                  {appUpdate.stage === 'downloaded' && (
-                    <button
-                      type="button"
-                      onClick={() => void platform.updater.quitAndInstall()}
-                      className="h-7 rounded-md bg-[var(--lumen-accent)] px-2.5 text-xs font-medium text-[var(--lumen-accent-fg)] hover:opacity-90"
-                    >
-                      Restart &amp; install
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setUpdateBannerDismissed(true)}
-                    aria-label="Dismiss update notification"
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
+                {appUpdate.stage === 'downloading' && (
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-[var(--lumen-accent)] transition-[width] duration-200"
+                      style={{ width: `${Math.min(100, Math.max(2, appUpdate.progressPercent ?? 0))}%` }}
+                    />
+                  </div>
+                )}
               </div>
             )}
 

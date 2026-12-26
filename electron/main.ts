@@ -247,6 +247,13 @@ if (!gotSingleInstanceLock) {
     });
   });
 
+  app.on('before-quit', () => {
+    if (wakeLockId !== null && powerSaveBlocker.isStarted(wakeLockId)) {
+      powerSaveBlocker.stop(wakeLockId);
+      wakeLockId = null;
+    }
+  });
+
   app.on('window-all-closed', () => {
     if (wakeLockId !== null && powerSaveBlocker.isStarted(wakeLockId)) {
       powerSaveBlocker.stop(wakeLockId);

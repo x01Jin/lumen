@@ -199,7 +199,7 @@ jobs:
 
           gh release create "$tag" dist-release/* "${args[@]}"
 
-      - name: Prepend download guide and signing notice
+      - name: Append download guide and signing notice
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -210,9 +210,9 @@ jobs:
           notes="$RUNNER_TEMP/release-notes.md"
           gh release view "$tag" --json body --jq '.body // ""' > "$generated"
           {
-            cat .github/release-footer.md
-            printf '\n\n'
             cat "$generated"
+            printf '\n\n---\n\n'
+            cat .github/release-footer.md
           } > "$notes"
           gh release edit "$tag" --notes-file "$notes"
 
