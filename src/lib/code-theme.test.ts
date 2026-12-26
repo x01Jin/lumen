@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DomUtils, parseDocument } from 'htmlparser2';
-import { highlightCodeThemeProse } from './code-theme';
+import {
+  estimateReadingTime,
+  formatChapterCodeFileName,
+  highlightCodeThemeProse,
+  isSceneBreakText,
+  slugifyCodeSegment,
+} from './code-theme';
 
 function textOf(html: string): string {
   return DomUtils.textContent(parseDocument(html));
@@ -54,4 +60,25 @@ test('inline markup keeps quoted strings coloured across the element boundary', 
   assert.match(out, /<em><span class="lumen-tok lumen-tok-string">late<\/span><\/em>/);
   assert.match(out, /<span class="lumen-tok lumen-tok-string">,"<\/span>/);
   assert.equal(textOf(out), textOf('<p>"You are <em>late</em>," she said.</p>'));
+});
+
+test('code theme storage keywords, scene dividers, filenames and reading time helpers work', () => {
+  const out = highlightCodeThemeProse('<p>Stepping from the archway into a new corridor, nothing stirred.</p>');
+  assert.match(out, /<span class="lumen-tok lumen-tok-storage">from<\/span>/);
+  assert.match(out, /<span class="lumen-tok lumen-tok-storage">into<\/span>/);
+  assert.match(out, /<span class="lumen-tok lumen-tok-storage">new<\/span>/);
+  assert.match(out, /<span class="lumen-tok lumen-tok-storage">nothing<\/span>/);
+  assert.equal(textOf(out), 'Stepping from the archway into a new corridor, nothing stirred.');
+
+  assert.equal(isSceneBreakText('---'), true);
+  assert.equal(isSceneBreakText('* * *'), true);
+  assert.equal(isSceneBreakText('Normal prose.'), false);
+
+  assert.equal(slugifyCodeSegment('Chronicles of the Clockwork Observatory'), 'chronicles-of-the-clockwork-obse');
+  assert.equal(formatChapterCodeFileName({ name: 'Chapter 1: Dawn', number: 1 }), 'chapter-01.ts');
+  assert.equal(formatChapterCodeFileName({ name: 'Prologue: Fog', number: null }), 'prologue-fog.ts');
+
+  const est = estimateReadingTime('<p>' + 'word '.repeat(470) + '</p>');
+  assert.equal(est.words, 470);
+  assert.equal(est.minutes, 2);
 });

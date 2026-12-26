@@ -2,15 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  BarChart3,
+  Bell,
   BookOpen,
+  Code2,
   Compass,
   Download,
   History,
+  Moon,
+  Play,
   RefreshCw,
   Search,
   Settings,
-  BarChart3,
-  Bell,
+  Sun,
 } from 'lucide-react';
 import { db } from '../db';
 import { useAppStore } from '../app/store';
@@ -18,7 +22,7 @@ import { updateLibraryNovels } from '../features/novel/service';
 
 interface CommandItem {
   id: string;
-  group: 'Novels' | 'Sources' | 'Navigation' | 'Actions';
+  group: 'Continue' | 'Novels' | 'Sources' | 'Navigation' | 'Actions';
   label: string;
   subtitle?: string;
   run: () => void;
@@ -27,6 +31,8 @@ interface CommandItem {
 export function CommandPalette() {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const settings = useAppStore((s) => s.settings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -43,9 +49,75 @@ export function CommandPalette() {
     }
   }, [open]);
 
+  const lastReadNovel = useMemo(() => {
+    const read = novels.filter((n) => n.lastReadAt && n.lastReadChapterId);
+    if (read.length === 0) return undefined;
+    return read.sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0];
+  }, [novels]);
+
   const items = useMemo<CommandItem[]>(() => {
     const q = query.trim().toLowerCase();
+    const isDark =
+      settings.appearance.theme === 'dark' ||
+      (settings.appearance.theme === 'system' &&
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const isCodeReader = !settings.reader.followSystemTheme && settings.reader.theme === 'code-editor';
+
     const list: CommandItem[] = [
+      ...(lastReadNovel?.id && lastReadNovel.lastReadChapterId
+        ? [
+            {
+              id: 'resume-last',
+              group: 'Continue' as const,
+              label: `Continue reading: ${lastReadNovel.customTitle || lastReadNovel.name}`,
+              subtitle: 'Jump straight back to your last chapter',
+              run: () => navigate(`/read/${lastReadNovel.id}/${lastReadNovel.lastReadChapterId}`),
+            },
+          ]
+        : []),
+      {
+        id: 'act-toggle-theme',
+        group: 'Actions',
+        label: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+        subtitle: 'Toggle the app appearance immediately',
+        run: () =>
+          void updateSettings((s) => ({
+            ...s,
+            appearance: { ...s.appearance, theme: isDark ? 'light' : 'dark' },
+          })),
+      },
+      {
+        id: 'act-toggle-stealth',
+        group: 'Actions',
+        label: isCodeReader
+          ? 'Switch Reader Back to Book Theme'
+          : 'Enable Stealth Code Editor Reader Theme',
+        subtitle: isCodeReader
+          ? 'Use Paper Light / Slate Dark in the reader'
+          : 'Disguise the reader as a TypeScript IDE workspace',
+        run: () =>
+          void updateSettings((s) => ({
+            ...s,
+            reader: isCodeReader
+              ? { ...s.reader, theme: 'light', followSystemTheme: true }
+              : { ...s.reader, theme: 'code-editor', followSystemTheme: false },
+          })),
+      },
+      {
+        id: 'act-update',
+        group: 'Actions',
+        label: 'Update Library Now',
+        subtitle: 'Check all eligible library novels for new chapters',
+        run: () => void updateLibraryNovels('all'),
+      },
+      {
+        id: 'act-shortcuts',
+        group: 'Actions',
+        label: 'Show Keyboard Shortcuts',
+        subtitle: 'View and reference keybindings',
+        run: () => useAppStore.getState().setShortcutsModalOpen(true),
+      },
       {
         id: 'nav-library',
         group: 'Navigation',
@@ -95,20 +167,6 @@ export function CommandPalette() {
         subtitle: 'Appearance, reader defaults, backup, advanced',
         run: () => navigate('/settings'),
       },
-      {
-        id: 'act-update',
-        group: 'Actions',
-        label: 'Update Library Now',
-        subtitle: 'Check all eligible library novels for new chapters',
-        run: () => void updateLibraryNovels('all'),
-      },
-      {
-        id: 'act-shortcuts',
-        group: 'Actions',
-        label: 'Show Keyboard Shortcuts',
-        subtitle: 'View and reference keybindings',
-        run: () => useAppStore.getState().setShortcutsModalOpen(true),
-      },
       ...novels.map((n) => ({
         id: `novel-${n.id}`,
         group: 'Novels' as const,
@@ -134,7 +192,7 @@ export function CommandPalette() {
           item.group.toLowerCase().includes(q)
       )
       .slice(0, 24);
-  }, [query, novels, plugins, navigate]);
+  }, [query, novels, plugins, lastReadNovel, settings.appearance.theme, settings.reader.theme, settings.reader.followSystemTheme, navigate, updateSettings]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -148,8 +206,17 @@ export function CommandPalette() {
   };
 
   const iconForGroup = (group: CommandItem['group'], id: string) => {
+    if (group === 'Continue') return <Play className="h-4 w-4 fill-current text-[var(--lumen-accent)]" />;
     if (group === 'Novels') return <BookOpen className="h-4 w-4 text-slate-400" />;
     if (group === 'Sources') return <Compass className="h-4 w-4 text-slate-400" />;
+    if (id === 'act-toggle-stealth') return <Code2 className="h-4 w-4 text-slate-400" />;
+    if (id === 'act-toggle-theme') {
+      return settings.appearance.theme === 'dark' ? (
+        <Sun className="h-4 w-4 text-slate-400" />
+      ) : (
+        <Moon className="h-4 w-4 text-slate-400" />
+      );
+    }
     if (id === 'nav-updates') return <Bell className="h-4 w-4 text-slate-400" />;
     if (id === 'nav-history') return <History className="h-4 w-4 text-slate-400" />;
     if (id === 'nav-downloads') return <Download className="h-4 w-4 text-slate-400" />;
@@ -160,7 +227,7 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 pt-[12vh] px-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setOpen(false);
       }}
@@ -237,6 +304,14 @@ export function CommandPalette() {
               </button>
             ))
           )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/80 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+          <div className="flex items-center gap-3">
+            <span><kbd className="font-mono">↑↓</kbd> navigate</span>
+            <span><kbd className="font-mono">↵</kbd> open</span>
+          </div>
+          <span><kbd className="font-mono">Esc</kbd> close</span>
         </div>
       </div>
     </div>

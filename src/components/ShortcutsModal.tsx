@@ -19,6 +19,8 @@ export function ShortcutsModal() {
     { keys: 'Enter', label: 'Open selected item', scope: 'Lists' },
     { keys: 'Esc', label: 'Close dialog / show reader controls', scope: 'Global' },
     { keys: shortcuts.readerSettings, label: 'Toggle Reader Settings drawer', scope: 'Reader' },
+    { keys: 'C', label: 'Toggle Stealth Code Editor mode', scope: 'Reader' },
+    { keys: 'Ctrl + / -', label: 'Increase / Decrease reader font size', scope: 'Reader' },
     { keys: shortcuts.fullscreen, label: 'Toggle Fullscreen', scope: 'Reader' },
     { keys: `${shortcuts.prevChapter} / ${shortcuts.nextChapter}`, label: 'Previous / Next chapter', scope: 'Reader' },
     { keys: shortcuts.autoScroll, label: 'Toggle Auto-scroll', scope: 'Reader' },

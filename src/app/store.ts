@@ -32,6 +32,7 @@ interface AppState {
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
   shortcutsModalOpen: boolean;
+  lastCollectionRoute: string;
   announcement: string;
   toasts: ToastItem[];
   diagnostics: DiagnosticLog[];
@@ -45,6 +46,7 @@ interface AppState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setShortcutsModalOpen: (open: boolean) => void;
+  setLastCollectionRoute: (route: string) => void;
   announce: (text: string) => void;
   addToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: string) => void;
@@ -59,7 +61,7 @@ interface AppState {
 export function applyAppearanceToDocument(settings: AppSettings): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const { theme, accent, uiScale, reducedMotion, highContrast } = settings.appearance;
+  const { theme, accent, uiScale, density, reducedMotion, highContrast } = settings.appearance;
 
   const prefersDark =
     typeof window !== 'undefined' &&
@@ -69,6 +71,7 @@ export function applyAppearanceToDocument(settings: AppSettings): void {
 
   root.classList.toggle('dark', isDark);
   root.classList.toggle('reduced-motion', reducedMotion);
+  root.dataset.density = density || 'normal';
   const prefersMoreContrast =
     typeof window !== 'undefined' &&
     window.matchMedia &&
@@ -89,6 +92,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   sidebarCollapsed: false,
   commandPaletteOpen: false,
   shortcutsModalOpen: false,
+  lastCollectionRoute: '/',
   announcement: '',
   toasts: [],
   diagnostics: [],
@@ -128,6 +132,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setShortcutsModalOpen: (open) => set({ shortcutsModalOpen: open }),
+  setLastCollectionRoute: (route) => set({ lastCollectionRoute: route }),
 
   announce: (text) => {
     // Clear then set so identical consecutive announcements still trigger aria-live

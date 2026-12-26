@@ -40,7 +40,7 @@ jobs:
 
           case "$HEAD_REF" in
             dependabot/npm_and_yarn/npm-minor-and-patch*|dependabot/github_actions/github-actions*)
-              gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --auto
+              gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --auto --delete-branch
               ;;
             *)
               echo "PR #$PR_NUMBER ($HEAD_REF) is not a grouped update, skipping."

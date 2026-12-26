@@ -3,16 +3,30 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --lumen-accent: #4f46e5;
     --lumen-accent-hover: #4338ca;
     --lumen-accent-soft: #eef2ff;
     --lumen-accent-fg: #ffffff;
     --lumen-ui-scale: 1;
+    --lumen-page-px: 1.5rem;
+    --lumen-page-py: 1.5rem;
     --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
+  :root[data-density="compact"] {
+    --lumen-page-px: 1.15rem;
+    --lumen-page-py: 1rem;
+  }
+
+  :root[data-density="comfortable"] {
+    --lumen-page-px: 2rem;
+    --lumen-page-py: 2rem;
+  }
+
   .dark {
+    color-scheme: dark;
     --lumen-accent: #818cf8;
     --lumen-accent-hover: #6366f1;
     --lumen-accent-soft: rgba(99, 102, 241, 0.16);
@@ -28,15 +42,24 @@
 
   body {
     margin: 0;
-    background-color: #f8f9fb;
+    background-color: #f6f7fb;
     color: #0f172a;
     overflow-x: hidden;
   }
 
   .dark body {
-    background-color: #0e1116;
+    background-color: #0d1117;
     color: #e6edf3;
     letter-spacing: 0.005em;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
   }
 
   *:focus-visible {
@@ -73,8 +96,26 @@
   --lumen-accent: #1d4ed8;
 }
 
+.high-contrast body {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.high-contrast * {
+  border-color: #475569;
+}
+
 .dark.high-contrast {
   --lumen-accent: #93c5fd;
+}
+
+.dark.high-contrast body {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.dark.high-contrast * {
+  border-color: #94a3b8;
 }
 
 .skip-link {

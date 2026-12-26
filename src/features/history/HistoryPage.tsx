@@ -143,7 +143,18 @@ export function HistoryPage() {
                             <span aria-hidden="true">·</span>
                             <span>{dayjs(entry.readAt).format('HH:mm')}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{Math.round((chapter.progress || 0) * 100)}%</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="inline-block h-1.5 w-12 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                              >
+                                <span
+                                  className="block h-full rounded-full bg-[var(--lumen-accent)]"
+                                  style={{ width: `${Math.round((chapter.progress || 0) * 100)}%` }}
+                                />
+                              </span>
+                              <span>{Math.round((chapter.progress || 0) * 100)}%</span>
+                            </span>
                           </div>
                         </div>
                       </div>
