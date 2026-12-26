@@ -580,6 +580,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           prevFile,
           nextFile,
           maxWidthCh: codeMaxWidthCh,
+          autoShowImages: readerSettings.codeModeAutoShowImages,
         });
         onCodeMetricsChange?.(metrics);
       }
@@ -605,6 +606,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
       isCodeTheme,
       codeLayoutKey,
       codeMaxWidthCh,
+      readerSettings.codeModeAutoShowImages,
     ]);
 
     // Recompute page count when typography/layout changes in paged mode

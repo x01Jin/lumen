@@ -281,6 +281,7 @@ export interface ReaderSettings {
   readingRulerEnabled: boolean;
   readingRulerHeight: number; // px
   readingRulerOpacity: number; // 0.05 to 0.4
+  codeModeAutoShowImages: boolean;
   customCss: string;
   customJs: string;
   customJsEnabled: boolean;

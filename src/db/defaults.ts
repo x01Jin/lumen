@@ -252,6 +252,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     readingRulerEnabled: false,
     readingRulerHeight: 52,
     readingRulerOpacity: 0.14,
+    codeModeAutoShowImages: false,
     customCss: '',
     customJs: '',
     customJsEnabled: false,
@@ -301,7 +302,12 @@ export function mergeWithDefaultSettings(partial: Partial<AppSettings> | undefin
     library: { ...DEFAULT_SETTINGS.library, ...partial.library },
     browse: { ...DEFAULT_SETTINGS.browse, ...partial.browse },
     downloads: { ...DEFAULT_SETTINGS.downloads, ...partial.downloads },
-    reader: { ...DEFAULT_SETTINGS.reader, ...partial.reader },
+    reader: {
+      ...DEFAULT_SETTINGS.reader,
+      ...partial.reader,
+      codeModeAutoShowImages:
+        partial.reader?.codeModeAutoShowImages ?? DEFAULT_SETTINGS.reader.codeModeAutoShowImages,
+    },
     tts: { ...DEFAULT_SETTINGS.tts, ...partial.tts },
     shortcutsEnabled: partial.shortcutsEnabled ?? DEFAULT_SETTINGS.shortcutsEnabled,
     shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...partial.shortcuts },

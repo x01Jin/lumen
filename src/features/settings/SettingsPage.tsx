@@ -787,6 +787,27 @@ export function SettingsPage() {
                     }
                   )}
                 </div>
+                <label className="flex items-start gap-2.5 pt-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={settings.reader.codeModeAutoShowImages}
+                    onChange={(e) =>
+                      void updateSettings((s) => ({
+                        ...s,
+                        reader: { ...s.reader, codeModeAutoShowImages: e.target.checked },
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[var(--lumen-accent)]"
+                  />
+                  <span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      Auto-show illustrations in Code Editor mode
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Off by default so chapter images stay hidden as <code>&lt;Asset /&gt;</code> stubs until you click to preview them.
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
           )}

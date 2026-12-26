@@ -337,6 +337,7 @@ export interface CodeDocumentOptions {
   prevFile?: string;
   nextFile?: string;
   maxWidthCh?: number;
+  autoShowImages?: boolean;
 }
 
 export interface CodeDocumentMetrics {
@@ -695,7 +696,12 @@ function splitTextBlock(
   el.replaceChildren(...rows);
 }
 
-function transformImageHost(host: HTMLElement, depth: number, maxWidthCh: number): void {
+function transformImageHost(
+  host: HTMLElement,
+  depth: number,
+  maxWidthCh: number,
+  autoShowImages: boolean
+): void {
   const img = host.querySelector<HTMLImageElement>('img');
   const caption = host.querySelector<HTMLElement>('figcaption');
   if (!img) {
@@ -729,13 +735,17 @@ function transformImageHost(host: HTMLElement, depth: number, maxWidthCh: number
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = 'ide-asset-toggle';
-  toggleBtn.textContent = '// [show preview]';
+  toggleBtn.textContent = autoShowImages ? '// [hide preview]' : '// [show preview]';
+  toggleBtn.setAttribute('aria-expanded', autoShowImages ? 'true' : 'false');
   metaCode.appendChild(toggleBtn);
 
-  // Collapsed by default in stealth Code Editor mode so bright novel art never
-  // flashes unexpectedly when someone glances over your shoulder.
+  // Collapsed by default in stealth Code Editor mode unless the user opts in
+  // to auto-showing illustrations in settings.
   const imageRow = createCodeRow(depth);
-  imageRow.classList.add('ide-asset-preview', 'ide-asset-collapsed');
+  imageRow.classList.add('ide-asset-preview');
+  if (!autoShowImages) {
+    imageRow.classList.add('ide-asset-collapsed');
+  }
   img.classList.add('ide-image');
   imageRow.querySelector<HTMLElement>('.ide-code')!.appendChild(img);
 
@@ -743,6 +753,7 @@ function transformImageHost(host: HTMLElement, depth: number, maxWidthCh: number
     e.stopPropagation();
     const collapsed = imageRow.classList.toggle('ide-asset-collapsed');
     toggleBtn.textContent = collapsed ? '// [show preview]' : '// [hide preview]';
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   });
 
   const rows: HTMLElement[] = [metaRow, imageRow];
@@ -795,7 +806,8 @@ function processUnit(
   unit: HTMLElement,
   depth: number,
   maxWidthCh: number,
-  paraIndex: number
+  paraIndex: number,
+  autoShowImages: boolean
 ): void {
   const tag = unit.tagName;
 
@@ -866,7 +878,7 @@ function processUnit(
   }
 
   if (tag === 'FIGURE' || isImageOnlyParagraph(unit)) {
-    transformImageHost(unit, depth, maxWidthCh);
+    transformImageHost(unit, depth, maxWidthCh, autoShowImages);
     return;
   }
 
@@ -919,13 +931,19 @@ export function renderCodeThemeDocument(
       ? `renderChapter${String(options.chapterNumber).replace(/[^0-9]/g, '') || 'Scene'}`
       : 'renderChapterScene';
   const maxWidthCh = Math.max(58, Math.min(98, options.maxWidthCh ?? 82));
+  const autoShowImages = Boolean(options.autoShowImages);
 
-  // Stray root-level text nodes cannot participate in block layout; wrap them.
+  // Stray root-level text nodes or bare images cannot participate directly in
+  // block layout; wrap them so they follow the same stealth rules.
   for (const node of Array.from(container.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE && node.nodeValue && node.nodeValue.trim()) {
       const p = document.createElement('p');
       node.parentNode?.insertBefore(p, node);
       p.appendChild(node);
+    } else if (node instanceof HTMLElement && node.tagName === 'IMG') {
+      const fig = document.createElement('figure');
+      node.parentNode?.insertBefore(fig, node);
+      fig.appendChild(node);
     }
   }
 
@@ -1080,7 +1098,7 @@ export function renderCodeThemeDocument(
       lastPlacedNode.after(unit);
     }
 
-    processUnit(unit, 2, maxWidthCh, i);
+    processUnit(unit, 2, maxWidthCh, i, autoShowImages);
     // Find the last node created for/around this unit (blockquote/list append a close row)
     let cursor: ChildNode = unit;
     while (
@@ -1140,8 +1158,8 @@ export function renderCodeThemeDocument(
   const minimapLines: MinimapLine[] = [];
   let lineNumber = 1;
   container.querySelectorAll<HTMLElement>('.ide-row').forEach((row) => {
-    if (row.classList.contains('ide-asset-collapsed')) {
-      row.dataset.line = '·';
+    if (row.classList.contains('ide-asset-preview')) {
+      row.dataset.line = '';
       return;
     }
     row.dataset.line = String(lineNumber++);

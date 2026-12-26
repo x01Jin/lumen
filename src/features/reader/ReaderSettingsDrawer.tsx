@@ -547,8 +547,16 @@ export function ReaderSettingsDrawer({ open, novelId, onClose }: ReaderSettingsD
                 </button>
                 <p className="text-[11px] opacity-70">
                   Full VS Code Dark Modern workspace with tabs, file explorer, minimap, syntax-highlighted
-                  prose, and collapsed illustrations. Press <kbd className="font-mono">C</kbd> anytime to toggle.
+                  prose, and collapsible illustrations. Press <kbd className="font-mono">C</kbd> anytime to toggle.
                 </p>
+                <div className="pt-1">
+                  <ToggleRow
+                    label="Auto-show illustrations in Code mode"
+                    desc="Hidden by default so chapter art stays collapsed as <Asset /> stubs until clicked."
+                    checked={r.codeModeAutoShowImages}
+                    onChange={(v) => patchReader({ codeModeAutoShowImages: v })}
+                  />
+                </div>
               </div>
 
               <ToggleRow
