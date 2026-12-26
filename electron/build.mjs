@@ -14,7 +14,7 @@ const sharedConfig = {
   bundle: true,
   platform: 'node',
   format: 'cjs',
-  target: 'node20',
+  target: 'node22',
   sourcemap: true,
   external: ['electron', 'electron-updater'],
   logLevel: 'info',
