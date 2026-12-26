@@ -28,5 +28,29 @@ test('plugin require shim exposes working Cheerio selectors with patched depende
   );
   assert.equal($('ul').find('a').length, 3);
   assert.equal($('li.item').first().next().hasClass('skip'), true);
-  assert.match($.html(), /data-id="2"/);
+  assert.equal($('li.skip').prev().find('a').attr('data-id'), '1');
+  assert.equal($('li.item').eq(2).siblings().length, 2);
+  assert.equal($('li.item:contains("Two")').hasClass('skip'), true);
+  $('li.skip').remove();
+  assert.equal($('li.item').length, 2);
+  assert.doesNotMatch($.html(), /data-id="2"/);
+});
+
+test('Cheerio handles deeply nested documents without stack overflow under patched domutils', () => {
+  const requirePlugin = createRequireShim({
+    pluginId: 'deep-dom-test',
+    proxyBaseUrl: '',
+    timeoutMs: 1000,
+    defaultUserAgent: 'LumenTest',
+    storageMap: new Map(),
+    onStorageSet: () => {},
+    onStorageDelete: () => {},
+  });
+  const cheerio = requirePlugin('cheerio') as typeof import('cheerio');
+  const depth = 400;
+  const html = '<div>'.repeat(depth) + '<p id="leaf">Deep text</p>' + '</div>'.repeat(depth);
+  const $ = cheerio.load(html);
+
+  assert.equal($('#leaf').text(), 'Deep text');
+  assert.equal($.root().text(), 'Deep text');
 });
