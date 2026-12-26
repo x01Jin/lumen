@@ -473,7 +473,7 @@ export function BrowsePage() {
             Browse &amp; Sources
           </h1>
           <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-            Run LNReader community plugins, search across sources, or open a novel by URL.
+            Browse novels from your installed sites, search multiple sources at once, or paste a novel link.
           </p>
         </div>
 
@@ -583,7 +583,30 @@ export function BrowsePage() {
 
       {/* Installed Plugins List */}
       {activeTab === 'installed' && (
-        <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-[#161b22]">
+        <div className="space-y-4">
+          {repos.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--lumen-accent)]/30 bg-[var(--lumen-accent-soft)]/70 px-4 py-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-slate-950 dark:text-white">
+                  Looking for more novel websites?
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  Connect the official LNReader source directory in one click to browse and install hundreds of sites.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={discoveringDefault}
+                onClick={() => void handleAddOfficialRepo()}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-4 text-xs font-semibold text-[var(--lumen-accent-fg)] hover:opacity-90 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {discoveringDefault ? 'Connecting...' : 'Add Official Sources'}
+              </button>
+            </div>
+          )}
+
+          <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-[#161b22]">
           {sortedInstalled.length === 0 ? (
             <div className="px-6 py-12 text-center text-sm text-slate-500">
               No installed plugins match your filter.
@@ -673,6 +696,7 @@ export function BrowsePage() {
               </div>
             ))
           )}
+          </div>
         </div>
       )}
 

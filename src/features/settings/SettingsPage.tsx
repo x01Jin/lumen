@@ -1,22 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowDownToLine,
+  BookMarked,
+  BookOpen,
+  Compass,
   Copy,
   Download,
+  HardDrive,
+  Keyboard,
+  Palette,
   RefreshCw,
   RotateCcw,
+  Search,
+  Sliders,
   Trash2,
   Upload,
+  Wrench,
 } from 'lucide-react';
 import { db } from '../../db';
-import { ACCENT_PRESETS, DEFAULT_SETTINGS, READER_FONTS } from '../../db/defaults';
+import { ACCENT_PRESETS, DEFAULT_SETTINGS, READER_FONTS, READER_THEMES } from '../../db/defaults';
 import { useAppStore } from '../../app/store';
 import { platform, type AppUpdateState, type UpdateChannel } from '../../platform';
 import { exportBackup, restoreBackupFile } from '../backup/service';
 import { formatBytes } from '../../lib/chapter-utils';
 import { eventToShortcutString } from '../../lib/shortcuts';
-import type { AccentPreset, ShortcutMap } from '../../types';
+import type { AccentPreset, ReaderThemeId, ShortcutMap } from '../../types';
 
 type SettingsSection =
   | 'general'
@@ -29,16 +38,21 @@ type SettingsSection =
   | 'shortcuts'
   | 'advanced';
 
-const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'library', label: 'Library' },
-  { id: 'reader', label: 'Reader Defaults' },
-  { id: 'browse', label: 'Browse' },
-  { id: 'downloads', label: 'Downloads' },
-  { id: 'backup', label: 'Backup & Storage' },
-  { id: 'shortcuts', label: 'Shortcuts' },
-  { id: 'advanced', label: 'Advanced & Diagnostics' },
+const SECTIONS: Array<{
+  id: SettingsSection;
+  label: string;
+  keywords: string;
+  icon: ComponentType<{ className?: string }>;
+}> = [
+  { id: 'general', label: 'General', keywords: 'date time updates version channel', icon: Sliders },
+  { id: 'appearance', label: 'Appearance', keywords: 'theme dark light accent scale density contrast motion', icon: Palette },
+  { id: 'library', label: 'Library', keywords: 'categories updates skip completed concurrency', icon: BookMarked },
+  { id: 'reader', label: 'Reader Defaults', keywords: 'font scroll paged theme code editor stealth', icon: BookOpen },
+  { id: 'browse', label: 'Browse', keywords: 'catalog view grid list search', icon: Compass },
+  { id: 'downloads', label: 'Downloads', keywords: 'offline cooldown concurrency delete auto', icon: Download },
+  { id: 'backup', label: 'Backup & Storage', keywords: 'export import zip json restore cache images', icon: HardDrive },
+  { id: 'shortcuts', label: 'Shortcuts', keywords: 'keyboard keys hotkeys bindings', icon: Keyboard },
+  { id: 'advanced', label: 'Advanced & Diagnostics', keywords: 'proxy timeout user agent logs session reset', icon: Wrench },
 ];
 
 export function SettingsPage() {
@@ -48,10 +62,19 @@ export function SettingsPage() {
   const clearDiagnostics = useAppStore((s) => s.clearDiagnostics);
 
   const [section, setSection] = useState<SettingsSection>('general');
+  const [sectionQuery, setSectionQuery] = useState('');
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [recordingKey, setRecordingKey] = useState<keyof ShortcutMap | null>(null);
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null);
   const [clearingSession, setClearingSession] = useState(false);
+
+  const visibleSections = useMemo(() => {
+    const q = sectionQuery.trim().toLowerCase();
+    if (!q) return SECTIONS;
+    return SECTIONS.filter(
+      (s) => s.label.toLowerCase().includes(q) || s.keywords.toLowerCase().includes(q)
+    );
+  }, [sectionQuery]);
 
   const categories = useLiveQuery(() => db.categories.orderBy('sortOrder').toArray(), []) ?? [];
   const contents = useLiveQuery(() => db.chapterContent.toArray(), []) ?? [];
@@ -128,33 +151,60 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
-          Settings
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-          All preferences are saved locally in IndexedDB and apply immediately.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+            Settings
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+            All preferences save locally on your device and apply right away.
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={sectionQuery}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSectionQuery(val);
+              const q = val.trim().toLowerCase();
+              if (q) {
+                const hit = SECTIONS.find(
+                  (s) => s.label.toLowerCase().includes(q) || s.keywords.toLowerCase().includes(q)
+                );
+                if (hit) setSection(hit.id);
+              }
+            }}
+            placeholder="Find a setting (e.g. code, font)..."
+            aria-label="Filter settings sections"
+            className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-8 text-xs dark:border-slate-800 dark:bg-[#161b22]"
+          />
+        </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[200px_minmax(0,1fr)] xl:gap-6">
+      <div className="grid gap-4 xl:grid-cols-[216px_minmax(0,1fr)] xl:gap-6">
         {/* Section Nav */}
         <nav aria-label="Settings sections" className="hidden space-y-1 xl:block">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-current={section === s.id ? 'page' : undefined}
-              onClick={() => setSection(s.id)}
-              className={`flex h-9 w-full items-center rounded-lg px-3 text-left text-sm font-medium transition-colors ${
-                section === s.id
-                  ? 'bg-[var(--lumen-accent-soft)] text-[var(--lumen-accent)]'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+          {visibleSections.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={section === s.id ? 'page' : undefined}
+                onClick={() => setSection(s.id)}
+                className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium transition-colors ${
+                  section === s.id
+                    ? 'bg-[var(--lumen-accent-soft)] text-[var(--lumen-accent)] font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{s.label}</span>
+              </button>
+            );
+          })}
         </nav>
 
         <label className="block text-xs xl:hidden">
@@ -412,6 +462,32 @@ export function SettingsPage() {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <div className="text-xs font-medium">Interface spacing</div>
+                <div className="flex gap-2">
+                  {(['compact', 'normal', 'comfortable'] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={settings.appearance.density === d}
+                      onClick={() =>
+                        void updateSettings((s) => ({
+                          ...s,
+                          appearance: { ...s.appearance, density: d },
+                        }))
+                      }
+                      className={`h-9 rounded-lg border px-4 text-xs font-medium capitalize ${
+                        settings.appearance.density === d
+                          ? 'border-[var(--lumen-accent)] bg-[var(--lumen-accent-soft)] text-[var(--lumen-accent)]'
+                          : 'border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <label className="block max-w-sm space-y-1 text-xs">
                 <span className="flex justify-between font-medium">
                   <span>UI scale</span>
@@ -570,11 +646,13 @@ export function SettingsPage() {
           )}
 
           {section === 'reader' && (
-            <div className="space-y-4">
-              <h2 className="text-base font-semibold">Reader Defaults</h2>
-              <p className="text-xs text-slate-500">
-                You can also adjust every typography, theme, and behavior control live inside the reader via the Settings key (S).
-              </p>
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold">Reader Defaults</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  You can also customize every typography, theme, and stealth option live while reading by pressing S (or press C to toggle Code Editor stealth mode).
+                </p>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="flex flex-col gap-1.5 text-xs">
                   <span className="font-medium">Default reading mode</span>
@@ -588,8 +666,8 @@ export function SettingsPage() {
                     }
                     className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
                   >
-                    <option value="scroll">Scroll mode</option>
-                    <option value="paged">Paged mode (CSS columns)</option>
+                    <option value="scroll">Scroll mode (continuous)</option>
+                    <option value="paged">Paged mode (flip pages like a book)</option>
                   </select>
                 </label>
                 <label className="flex flex-col gap-1.5 text-xs">
@@ -611,6 +689,42 @@ export function SettingsPage() {
                     ))}
                   </select>
                 </label>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <div className="text-xs font-medium">Default reader theme</div>
+                <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {(Object.keys(READER_THEMES) as Array<Exclude<ReaderThemeId, 'custom'>>).map(
+                    (id) => {
+                      const p = READER_THEMES[id];
+                      const active = !settings.reader.followSystemTheme && settings.reader.theme === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            void updateSettings((s) => ({
+                              ...s,
+                              reader: { ...s.reader, theme: id, followSystemTheme: false },
+                            }))
+                          }
+                          style={{ backgroundColor: p.bg, color: p.fg, borderColor: p.border }}
+                          className={`flex h-10 items-center justify-between rounded-lg border px-3 text-left text-xs font-medium ${
+                            active ? 'ring-2 ring-[var(--lumen-accent)] ring-offset-1' : ''
+                          }`}
+                        >
+                          <span className="truncate">{p.label}</span>
+                          {id === 'code-editor' && (
+                            <span className="ml-1 shrink-0 rounded bg-[#0078d4]/20 px-1.5 py-0.5 font-mono text-[9px] text-[#4daafc]">
+                              IDE
+                            </span>
+                          )}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
               </div>
             </div>
           )}

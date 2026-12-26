@@ -33,11 +33,13 @@ import type { LibraryDisplayMode, LibrarySortField, Novel } from '../../types';
 interface LibraryNovelSummary {
   novel: Novel;
   totalChapters: number;
+  readCount: number;
   unreadCount: number;
   downloadedCount: number;
   sourceName: string;
   categoryIds: number[];
   continueChapterId?: number;
+  continueChapterName?: string;
 }
 
 export function LibraryPage() {
@@ -95,18 +97,24 @@ export function LibraryPage() {
     return novels.map((novel) => {
       const chs = (chaptersByNovel.get(novel.id!) ?? []).sort((a, b) => a.position - b.position);
       const unreadCount = chs.filter((c) => !c.read).length;
+      const readCount = chs.length - unreadCount;
       const downloadedCount = chs.filter((c) => c.downloaded).length;
       const firstUnread = chs.find((c) => !c.read);
-      const continueChapterId = novel.lastReadChapterId ?? firstUnread?.id ?? chs[0]?.id;
+      const lastReadCh = novel.lastReadChapterId
+        ? chs.find((c) => c.id === novel.lastReadChapterId)
+        : undefined;
+      const continueChapter = lastReadCh ?? firstUnread ?? chs[0];
 
       return {
         novel,
         totalChapters: chs.length,
+        readCount,
         unreadCount,
         downloadedCount,
         sourceName: pluginNames.get(novel.pluginId) ?? novel.pluginId,
         categoryIds: catsByNovel.get(novel.id!) ?? [],
-        continueChapterId,
+        continueChapterId: continueChapter?.id,
+        continueChapterName: continueChapter?.name,
       };
     });
   }, [novels, chapters, novelCategories, plugins]);
@@ -327,18 +335,49 @@ export function LibraryPage() {
   const displayMode = settings.library.displayMode;
   const coverSize = settings.library.coverSize;
 
+  const continueSummary = useMemo(() => {
+    const started = summaries.filter((s) => s.novel.lastReadAt && s.continueChapterId);
+    if (started.length === 0) return undefined;
+    return started.sort((a, b) => (b.novel.lastReadAt ?? 0) - (a.novel.lastReadAt ?? 0))[0];
+  }, [summaries]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    filterUnread ||
+    filterDownloaded ||
+    filterStarted ||
+    filterCompleted;
+
   return (
     <div
-      className={`mx-auto max-w-[1400px] space-y-5 ${
-        dragOver ? 'rounded-xl ring-2 ring-[var(--lumen-accent)] ring-offset-4' : ''
-      }`}
+      className="relative mx-auto max-w-[1400px] space-y-5"
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragOver(false);
+        }
+      }}
       onDrop={handleDrop}
     >
+      {/* Clear EPUB Drag-and-Drop Overlay */}
+      {dragOver && (
+        <div className="pointer-events-none fixed inset-4 z-50 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[var(--lumen-accent)] bg-white/92 text-center shadow-2xl backdrop-blur-sm dark:bg-[#0d1117]/92">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--lumen-accent-soft)] text-[var(--lumen-accent)]">
+            <Upload className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-base font-semibold text-slate-950 dark:text-white">
+              Drop EPUB files to import
+            </p>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+              Books are saved locally to your Lumen library for offline reading.
+            </p>
+          </div>
+        </div>
+      )}
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -374,6 +413,81 @@ export function LibraryPage() {
           </button>
         </div>
       </div>
+
+      {/* Continue Reading Quick-Resume Banner */}
+      {continueSummary && !hasActiveFilters && activeCategoryId === 'all' && (
+        <section
+          aria-label="Continue reading"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-[#161b22]"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <button
+              type="button"
+              onClick={() => navigate(`/novel/${continueSummary.novel.id}`)}
+              aria-label={`Open ${continueSummary.novel.customTitle || continueSummary.novel.name}`}
+              className="w-11 shrink-0"
+            >
+              <NovelCover
+                src={continueSummary.novel.customCover || continueSummary.novel.cover}
+                title={continueSummary.novel.customTitle || continueSummary.novel.name}
+                pluginId={continueSummary.novel.pluginId}
+              />
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold tracking-wide text-[var(--lumen-accent)] uppercase">
+                Continue reading
+              </div>
+              <div className="truncate text-sm font-bold text-slate-950 dark:text-white">
+                {continueSummary.novel.customTitle || continueSummary.novel.name}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                <span className="truncate">{continueSummary.continueChapterName}</span>
+                {continueSummary.totalChapters > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {continueSummary.readCount}/{continueSummary.totalChapters} read
+                    </span>
+                  </>
+                )}
+              </div>
+              {continueSummary.totalChapters > 0 && (
+                <div className="mt-2 h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-[var(--lumen-accent)] transition-[width]"
+                    style={{
+                      width: `${Math.max(
+                        4,
+                        Math.round((continueSummary.readCount / continueSummary.totalChapters) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate(`/novel/${continueSummary.novel.id}`)}
+              className="h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/read/${continueSummary.novel.id}/${continueSummary.continueChapterId}`)
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-4 text-xs font-semibold text-[var(--lumen-accent-fg)] shadow-xs transition-opacity hover:opacity-90"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              Resume
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Category Tabs */}
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-2 dark:border-slate-800">
@@ -464,6 +578,22 @@ export function LibraryPage() {
               </button>
             ))}
           </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setFilterUnread(false);
+                setFilterDownloaded(false);
+                setFilterStarted(false);
+                setFilterCompleted(false);
+              }}
+              className="h-7 rounded-md px-2 text-xs font-medium text-[var(--lumen-accent)] hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -885,6 +1015,21 @@ export function LibraryPage() {
                   >
                     {isSelected ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
                   </button>
+
+                  {/* Reading Progress Hairline along Cover Bottom */}
+                  {item.totalChapters > 0 && item.readCount > 0 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-lg bg-black/35"
+                    >
+                      <div
+                        className="h-full bg-[var(--lumen-accent)]"
+                        style={{
+                          width: `${Math.round((item.readCount / item.totalChapters) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  )}
 
                   {/* Compact overlay title */}
                   {displayMode === 'compact' && (

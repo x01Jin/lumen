@@ -27,4 +27,6 @@ test('plugin require shim exposes working Cheerio selectors with patched depende
     ['One', 'Three']
   );
   assert.equal($('ul').find('a').length, 3);
+  assert.equal($('li.item').first().next().hasClass('skip'), true);
+  assert.match($.html(), /data-id="2"/);
 });

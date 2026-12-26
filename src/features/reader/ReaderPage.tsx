@@ -2,17 +2,26 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Bookmark,
+  BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Code2,
   FileCode2,
+  Files,
+  FolderOpen,
   GitBranch,
   List,
   Maximize2,
   Minimize2,
+  Minus,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Settings,
@@ -28,7 +37,13 @@ import { sanitizeChapterHtml } from '../../lib/sanitize';
 import { applyReplaceRules } from '../../lib/replace-rules';
 import { applyBionicHtml } from '../../lib/bionic';
 import { resolveChapterScrollRatio } from '../../lib/chapter-scroll';
-import { highlightCodeThemeProse } from '../../lib/code-theme';
+import {
+  estimateReadingTime,
+  formatChapterCodeFileName,
+  highlightCodeThemeProse,
+  slugifyCodeSegment,
+  type CodeDocumentMetrics,
+} from '../../lib/code-theme';
 import { isTypingInInput, matchesShortcut } from '../../lib/shortcuts';
 import { downloadManager } from '../downloads/manager';
 import { BlockedSourceBanner } from '../../components/BlockedSourceBanner';
@@ -36,6 +51,7 @@ import { ShadowChapterView, type ShadowChapterHandle } from './ShadowChapterView
 import { ReaderSettingsDrawer } from './ReaderSettingsDrawer';
 import { useTts } from '../tts/useTts';
 import { TtsBar } from '../tts/TtsBar';
+import type { ReaderThemeId } from '../../types';
 
 // In-memory prefetch cache keyed by chapterId
 const prefetchCache = new Map<number, string>();
@@ -50,6 +66,7 @@ export function ReaderPage() {
   const navigate = useNavigate();
 
   const settings = useAppStore((s) => s.settings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const r = settings.reader;
 
   const novel = useLiveQuery(() => db.novels.get(novelId), [novelId]);
@@ -79,6 +96,7 @@ export function ReaderPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSearch, setDrawerSearch] = useState('');
+  const [ideExplorerOpen, setIdeExplorerOpen] = useState(false);
   const [ttsOpen, setTtsOpen] = useState(false);
   const [autoScrolling, setAutoScrolling] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -88,6 +106,10 @@ export function ReaderPage() {
   );
   const [rulerY, setRulerY] = useState(280);
   const [autoAdvanceCountdown, setAutoAdvanceCountdown] = useState<number | null>(null);
+  const [codeMetrics, setCodeMetrics] = useState<CodeDocumentMetrics>({
+    totalLines: 1,
+    minimapLines: [],
+  });
 
   // Paged mode metrics
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -106,6 +128,11 @@ export function ReaderPage() {
   const shadowViewRef = useRef<ShadowChapterHandle>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pagedContainerRef = useRef<HTMLDivElement>(null);
+  const activeDrawerItemRef = useRef<HTMLButtonElement>(null);
+  const lastNonCodeThemeRef = useRef<{ theme: ReaderThemeId; followSystem: boolean }>({
+    theme: r.theme === 'code-editor' ? 'light' : r.theme,
+    followSystem: r.theme === 'code-editor' ? true : r.followSystemTheme,
+  });
   const progressRef = useRef(0);
   const loadedChapterIdRef = useRef<number | null>(null);
   const restoredChapterIdRef = useRef<number | null>(null);
@@ -114,6 +141,13 @@ export function ReaderPage() {
   const lastActivityRef = useRef<number>(Date.now());
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
+
+  // Remember last non-code theme so pressing C toggles cleanly back and forth
+  useEffect(() => {
+    if (r.followSystemTheme || r.theme !== 'code-editor') {
+      lastNonCodeThemeRef.current = { theme: r.theme, followSystem: r.followSystemTheme };
+    }
+  }, [r.theme, r.followSystemTheme]);
 
   // Resolve reader color palette
   const palette: ReaderThemePalette = useMemo(() => {
@@ -140,19 +174,55 @@ export function ReaderPage() {
   }, [r.followSystemTheme, r.theme, r.customBg, r.customFg, r.customAccent]);
   const isCodeTheme = palette.id === 'code-editor';
 
-  // Editor-style tab name for the Code Editor theme, e.g. chapter-02.ts
-  const codeFileLabel = useMemo(() => {
-    if (!chapter) return 'chapter.ts';
-    if (chapter.number !== null && chapter.number !== undefined) {
-      return `chapter-${String(chapter.number).padStart(2, '0')}.ts`;
+  const novelSlug = useMemo(
+    () => slugifyCodeSegment(novel?.customTitle || novel?.name || 'novel', 'novel'),
+    [novel?.customTitle, novel?.name]
+  );
+  const codeFileLabel = useMemo(() => formatChapterCodeFileName(chapter), [chapter]);
+  const prevCodeFileLabel = useMemo(
+    () => (prevChapter ? formatChapterCodeFileName(prevChapter) : undefined),
+    [prevChapter]
+  );
+  const nextCodeFileLabel = useMemo(
+    () => (nextChapter ? formatChapterCodeFileName(nextChapter) : undefined),
+    [nextChapter]
+  );
+
+  const toggleStealthCodeMode = useCallback(() => {
+    if (isCodeTheme) {
+      const restore = lastNonCodeThemeRef.current;
+      void updateSettings((s) => ({
+        ...s,
+        reader: {
+          ...s.reader,
+          theme: restore.theme === 'code-editor' ? 'light' : restore.theme,
+          followSystemTheme: restore.followSystem,
+        },
+      }));
+    } else {
+      void updateSettings((s) => ({
+        ...s,
+        reader: {
+          ...s.reader,
+          theme: 'code-editor',
+          followSystemTheme: false,
+        },
+      }));
     }
-    const slug = chapter.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 28);
-    return `${slug || 'chapter'}.ts`;
-  }, [chapter]);
+  }, [isCodeTheme, updateSettings]);
+
+  const adjustFontSize = useCallback(
+    (delta: number) => {
+      void updateSettings((s) => ({
+        ...s,
+        reader: {
+          ...s.reader,
+          fontSize: Math.max(13, Math.min(34, s.reader.fontSize + delta)),
+        },
+      }));
+    },
+    [updateSettings]
+  );
 
   // Track viewport resize for paged mode column sizing
   useEffect(() => {
@@ -166,6 +236,15 @@ export function ReaderPage() {
   useEffect(() => {
     setCurrentPage((page) => Math.min(page, Math.max(0, pageCount - 1)));
   }, [pageCount]);
+
+  // Auto-scroll the active chapter into view when opening the chapter drawer or IDE explorer
+  useEffect(() => {
+    if (!drawerOpen && !ideExplorerOpen) return;
+    const frame = requestAnimationFrame(() => {
+      activeDrawerItemRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drawerOpen, ideExplorerOpen, chapterId]);
 
   // Clock tick
   useEffect(() => {
@@ -354,6 +433,12 @@ export function ReaderPage() {
     isCodeTheme,
   ]);
 
+  const readingEstimate = useMemo(() => estimateReadingTime(rawHtml), [rawHtml]);
+  const minutesRemaining = useMemo(() => {
+    if (readingEstimate.minutes <= 0) return 0;
+    return Math.max(1, Math.ceil(readingEstimate.minutes * (1 - progress)));
+  }, [readingEstimate.minutes, progress]);
+
   // Optional user custom JS (strictly opt-in) & plugin customJS (strictly opt-in)
   useEffect(() => {
     if (loading || !processedHtml) return;
@@ -420,6 +505,41 @@ export function ReaderPage() {
     [chapterId, r.autoMarkReadPercent, settings.downloads.deleteAfterReading, chapter?.downloaded, novel?.isLocal]
   );
 
+  // Jump to an arbitrary progress ratio (used by progress bar scrubbing and minimap click)
+  const jumpToProgressRatio = useCallback(
+    (ratio: number) => {
+      const clamped = Math.max(0, Math.min(1, ratio));
+      if (r.mode === 'scroll' && scrollContainerRef.current) {
+        const el = scrollContainerRef.current;
+        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+        el.scrollTo({ top: Math.round(clamped * maxScroll), behavior: 'smooth' });
+        persistProgress(clamped);
+      } else if (r.mode === 'paged' && pagedContainerRef.current) {
+        const pages = shadowViewRef.current?.getPageCount() ?? pageCount;
+        const targetPage = Math.min(pages - 1, Math.max(0, Math.round(clamped * (pages - 1))));
+        setCurrentPage(targetPage);
+        const effWidth = getEffectiveViewportWidth();
+        pagedContainerRef.current.scrollTo({ left: targetPage * effWidth, behavior: 'smooth' });
+        persistProgress(pages > 1 ? targetPage / (pages - 1) : 1);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [r.mode, pageCount, persistProgress, viewportSize.w, isCodeTheme, ideExplorerOpen, settingsOpen]
+  );
+
+  const getEffectiveViewportWidth = () => {
+    let w = viewportSize.w;
+    if (isCodeTheme) {
+      w -= 44; // Activity bar
+      if (ideExplorerOpen && viewportSize.w >= 768) w -= 228;
+      if (r.mode === 'scroll' && viewportSize.w >= 1024) w -= 64; // Minimap
+      if (settingsOpen && viewportSize.w >= 1024) w -= 420;
+    } else if (settingsOpen && viewportSize.w >= 1024) {
+      w -= 420;
+    }
+    return Math.max(320, w);
+  };
+
   // The chapter opened with this reader mount resumes saved progress. Every
   // chapter transition starts at the top / first page. Layout changes within
   // the chapter on screen keep the current ratio.
@@ -444,9 +564,11 @@ export function ReaderPage() {
         setPageCount(pages);
         const targetPage = Math.min(pages - 1, Math.max(0, Math.round(targetRatio * (pages - 1))));
         setCurrentPage(targetPage);
-        pagedContainerRef.current.scrollTo({ left: targetPage * viewportSize.w, behavior: 'auto' });
+        pagedContainerRef.current.scrollTo({
+          left: targetPage * getEffectiveViewportWidth(),
+          behavior: 'auto',
+        });
       } else {
-        // The reading container is not mounted yet; retry on the next effect run.
         return;
       }
 
@@ -456,7 +578,8 @@ export function ReaderPage() {
       progressRef.current = targetRatio;
     });
     return () => cancelAnimationFrame(frame);
-  }, [loading, chapterId, r.mode, r.fontSize, r.lineHeight, r.maxWidthCh, r.theme, r.followSystemTheme, viewportSize.w]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, chapterId, r.mode, r.fontSize, r.lineHeight, r.maxWidthCh, r.theme, r.followSystemTheme, viewportSize.w, ideExplorerOpen]);
 
   // Auto-scroll loop
   useEffect(() => {
@@ -527,10 +650,11 @@ export function ReaderPage() {
         return;
       }
       setCurrentPage(next);
-      container.scrollTo({ left: next * viewportSize.w, behavior: 'smooth' });
+      container.scrollTo({ left: next * getEffectiveViewportWidth(), behavior: 'smooth' });
       persistProgress(pages > 1 ? next / (pages - 1) : 1);
     },
-    [currentPage, pageCount, viewportSize.w, prevChapter?.id, nextChapter?.id, goToChapter, persistProgress]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentPage, pageCount, viewportSize.w, prevChapter?.id, nextChapter?.id, goToChapter, persistProgress, isCodeTheme, ideExplorerOpen, settingsOpen]
   );
 
   // TTS controller
@@ -604,17 +728,33 @@ export function ReaderPage() {
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        adjustFontSize(1);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault();
+        adjustFontSize(-1);
+        return;
+      }
+
       if (e.key === 'Escape') {
         if (findOpen) setFindOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (drawerOpen) setDrawerOpen(false);
+        else if (ideExplorerOpen) setIdeExplorerOpen(false);
         else setChromeVisible(true);
         return;
       }
 
       if (!settings.shortcutsEnabled || isTypingInInput(e.target)) return;
 
-      if (matchesShortcut(e, settings.shortcuts.readerSettings)) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        toggleStealthCodeMode();
+      } else if (matchesShortcut(e, settings.shortcuts.readerSettings)) {
         e.preventDefault();
         setSettingsOpen((v) => !v);
       } else if (matchesShortcut(e, settings.shortcuts.fullscreen)) {
@@ -657,6 +797,7 @@ export function ReaderPage() {
     findOpen,
     settingsOpen,
     drawerOpen,
+    ideExplorerOpen,
     prevChapter?.id,
     nextChapter?.id,
     r.mode,
@@ -664,6 +805,8 @@ export function ReaderPage() {
     goToChapter,
     goPagedDelta,
     toggleBookmark,
+    toggleStealthCodeMode,
+    adjustFontSize,
   ]);
 
   const filteredDrawerChapters = useMemo(() => {
@@ -676,6 +819,11 @@ export function ReaderPage() {
     );
   }, [chapters, drawerSearch]);
 
+  const currentIdeLine = useMemo(() => {
+    const total = Math.max(1, codeMetrics.totalLines);
+    return Math.max(1, Math.min(total, Math.round(progress * (total - 1)) + 1));
+  }, [codeMetrics.totalLines, progress]);
+
   // In the Code Editor theme, point the reader's existing accent variables at
   // the editor blue so buttons, progress and focus states match the palette.
   const readerRootStyle = {
@@ -683,11 +831,9 @@ export function ReaderPage() {
     color: palette.fg,
     ...(isCodeTheme
       ? ({
-          // VS Code Dark Modern's interactive blue. The lighter palette accent
-          // is reserved for links and syntax inside the editor surface.
           '--lumen-accent': '#0078d4',
           '--lumen-accent-hover': '#026ec1',
-          '--lumen-accent-soft': 'rgba(0, 120, 212, 0.18)',
+          '--lumen-accent-soft': 'rgba(0, 120, 212, 0.2)',
           '--lumen-accent-fg': '#ffffff',
         } as CSSProperties)
       : {}),
@@ -699,7 +845,7 @@ export function ReaderPage() {
         <p className="text-sm">Loading chapter...</p>
         <button
           type="button"
-          onClick={() => navigate(`/novel/${novelId}`)}
+          onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
           className="h-9 rounded-lg border border-slate-300 px-4 text-xs font-medium dark:border-slate-700"
         >
           Back to novel
@@ -708,6 +854,9 @@ export function ReaderPage() {
     );
   }
 
+  const effectiveWidth = getEffectiveViewportWidth();
+  const showStandardChrome = !isCodeTheme && (chromeVisible || settingsOpen || drawerOpen || findOpen);
+
   return (
     <div
       data-reader-theme={palette.id}
@@ -715,7 +864,7 @@ export function ReaderPage() {
       className="relative flex h-screen w-screen flex-col overflow-hidden select-text"
       onMouseMove={(e) => {
         if (r.readingRulerEnabled) setRulerY(e.clientY);
-        if (!chromeVisible && e.clientY < 64) setChromeVisible(true);
+        if (!isCodeTheme && !chromeVisible && e.clientY < 64) setChromeVisible(true);
       }}
     >
       {/* Dim Overlay */}
@@ -744,150 +893,170 @@ export function ReaderPage() {
         />
       )}
 
-      {/* Top Chrome Bar */}
-      <header
-        style={{
-          backgroundColor: palette.surface,
-          borderColor: palette.border,
-          color: palette.fg,
-        }}
-        className={`fixed inset-x-0 top-0 z-30 flex h-13 items-center justify-between gap-3 border-b px-4 transition-opacity duration-200 ${
-          isCodeTheme ? 'font-mono' : ''
-        } ${
-          chromeVisible || settingsOpen || drawerOpen || findOpen
-            ? 'opacity-100'
-            : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <div className="flex min-w-0 items-center gap-2 self-stretch">
-          <button
-            type="button"
-            onClick={() => navigate(`/novel/${novelId}`)}
-            aria-label="Back to novel details"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          {r.showTitleHeader &&
-            (isCodeTheme ? (
-              <div className="flex min-w-0 items-center gap-3">
-                <div
-                  className="flex h-full min-w-0 shrink-0 items-center gap-1.5 border-r border-t-2 px-3 text-[11px]"
-                  style={{
-                    backgroundColor: palette.bg,
-                    borderTopColor: '#0078d4',
-                    borderRightColor: palette.border,
-                    color: palette.fg,
-                  }}
-                >
-                  <FileCode2
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: palette.accent }}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{codeFileLabel}</span>
-                </div>
-                <div
-                  className="hidden min-w-0 items-center gap-1 text-[10px] md:flex"
-                  style={{ color: palette.muted }}
-                >
-                  <span className="max-w-[220px] truncate">{novel.customTitle || novel.name}</span>
-                  <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{chapter.name}</span>
-                </div>
-              </div>
-            ) : (
+      {/* ================================================================ */}
+      {/* STANDARD READER TOP BAR (non-code themes)                        */}
+      {/* ================================================================ */}
+      {!isCodeTheme && (
+        <header
+          style={{
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            color: palette.fg,
+          }}
+          className={`fixed inset-x-0 top-0 z-30 flex h-13 items-center justify-between gap-3 border-b px-4 transition-opacity duration-200 ${
+            showStandardChrome ? 'opacity-100' : 'pointer-events-none opacity-0'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2 self-stretch">
+            <button
+              type="button"
+              onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+              aria-label="Back to novel details"
+              title="Back to novel"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            {r.showTitleHeader && (
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold leading-tight">
                   {novel.customTitle || novel.name}
                 </div>
                 <div className="truncate text-[11px] opacity-75">{chapter.name}</div>
               </div>
-            ))}
-        </div>
+            )}
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open chapter list"
-            className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <List className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setFindOpen((v) => !v)}
-            aria-label="Find in chapter (Ctrl+F)"
-            className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <Search className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setTtsOpen((v) => !v)}
-            aria-label="Toggle Text-to-Speech (T)"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
-              ttsOpen ? 'text-[var(--lumen-accent)]' : ''
-            }`}
-          >
-            <Volume2 className="h-4 w-4" />
-          </button>
-          {r.mode === 'scroll' && (
+          <div className="flex shrink-0 items-center gap-1">
+            {/* Quick font size controls */}
+            <div
+              style={{ borderColor: palette.border }}
+              className="mr-1 hidden items-center rounded-lg border sm:flex"
+            >
+              <button
+                type="button"
+                onClick={() => adjustFontSize(-1)}
+                aria-label="Decrease font size"
+                title="Smaller text (Ctrl+-)"
+                className="flex h-8 w-8 items-center justify-center rounded-l-lg hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-1.5 font-mono text-[11px] tabular-nums opacity-75">
+                {r.fontSize}
+              </span>
+              <button
+                type="button"
+                onClick={() => adjustFontSize(1)}
+                aria-label="Increase font size"
+                title="Larger text (Ctrl+=)"
+                className="flex h-8 w-8 items-center justify-center rounded-r-lg hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setAutoScrolling((v) => !v)}
-              aria-label={autoScrolling ? 'Stop auto-scroll' : 'Start auto-scroll (Space)'}
+              onClick={toggleStealthCodeMode}
+              aria-label="Switch to Stealth Code Editor mode (C)"
+              title="Stealth Code Editor mode (C)"
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <Code2 className="h-4 w-4" />
+              <span className="hidden md:inline">Code mode</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open chapter list"
+              title="Chapters"
+              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <List className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFindOpen((v) => !v)}
+              aria-label="Find in chapter (Ctrl+F)"
+              title="Find in chapter (Ctrl+F)"
+              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTtsOpen((v) => !v)}
+              aria-label="Toggle Text-to-Speech (T)"
+              title="Read aloud (T)"
               className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
-                autoScrolling ? 'text-[var(--lumen-accent)]' : ''
+                ttsOpen ? 'text-[var(--lumen-accent)]' : ''
               }`}
             >
-              {autoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              <Volume2 className="h-4 w-4" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={toggleBookmark}
-            aria-label={chapter.bookmarked ? 'Remove chapter bookmark' : 'Bookmark chapter (B)'}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
-              chapter.bookmarked ? 'text-amber-500' : ''
-            }`}
-          >
-            <Bookmark className={`h-4 w-4 ${chapter.bookmarked ? 'fill-current' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen (F)'}
-            className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen((v) => !v)}
-            aria-label="Reader settings (S)"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
-              settingsOpen ? 'text-[var(--lumen-accent)]' : ''
-            }`}
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
+            {r.mode === 'scroll' && (
+              <button
+                type="button"
+                onClick={() => setAutoScrolling((v) => !v)}
+                aria-label={autoScrolling ? 'Stop auto-scroll' : 'Start auto-scroll (Space)'}
+                title={autoScrolling ? 'Pause auto-scroll' : 'Auto-scroll (Space)'}
+                className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
+                  autoScrolling ? 'text-[var(--lumen-accent)]' : ''
+                }`}
+              >
+                {autoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              aria-label={chapter.bookmarked ? 'Remove chapter bookmark' : 'Bookmark chapter (B)'}
+              title={chapter.bookmarked ? 'Remove bookmark' : 'Bookmark chapter (B)'}
+              className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
+                chapter.bookmarked ? 'text-amber-500' : ''
+              }`}
+            >
+              <Bookmark className={`h-4 w-4 ${chapter.bookmarked ? 'fill-current' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen (F)'}
+              title="Fullscreen (F)"
+              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-label="Reader settings (S)"
+              title="Reader settings (S)"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${
+                settingsOpen ? 'text-[var(--lumen-accent)]' : ''
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+      )}
 
-      {/* In-Chapter Find Bar */}
+      {/* In-Chapter Find Bar (VS Code Find Widget styled in Code Editor mode) */}
       {findOpen && (
         <div
           role="search"
           aria-label="Find in chapter"
           style={
             isCodeTheme
-              ? { backgroundColor: palette.surface, borderColor: palette.border, color: palette.fg }
+              ? { backgroundColor: '#252526', borderColor: '#3c3c3c', color: '#cccccc' }
               : undefined
           }
-          className={`fixed top-14 right-5 z-40 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 shadow-lg dark:border-slate-700 dark:bg-[#161b22] dark:text-slate-100 ${
-            isCodeTheme ? 'font-mono' : ''
+          className={`fixed z-40 flex items-center gap-2 border px-3 py-1.5 text-xs shadow-xl ${
+            isCodeTheme
+              ? 'top-[66px] right-20 rounded-md font-mono'
+              : 'top-14 right-5 rounded-xl border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-[#161b22] dark:text-slate-100'
           }`}
         >
           <input
@@ -898,21 +1067,28 @@ export function ReaderPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter') jumpFindMatch(e.shiftKey ? -1 : 1);
             }}
-            placeholder="Find in chapter..."
+            placeholder={isCodeTheme ? 'Find' : 'Find in chapter...'}
             aria-label="Find text in chapter"
-            className="h-7 w-44 bg-transparent focus:outline-none"
+            style={
+              isCodeTheme
+                ? { backgroundColor: '#1f1f1f', borderColor: '#3c3c3c', color: '#cccccc' }
+                : undefined
+            }
+            className={`h-7 w-44 focus:outline-none ${
+              isCodeTheme ? 'rounded border px-2 text-xs' : 'bg-transparent'
+            }`}
           />
           <span
             className={`font-mono text-[11px] tabular-nums ${isCodeTheme ? '' : 'text-slate-500'}`}
-            style={isCodeTheme ? { color: palette.muted } : undefined}
+            style={isCodeTheme ? { color: '#9d9d9d' } : undefined}
           >
-            {findMatches.length > 0 ? `${findIdx + 1}/${findMatches.length}` : '0/0'}
+            {findMatches.length > 0 ? `${findIdx + 1} of ${findMatches.length}` : 'No results'}
           </span>
           <button
             type="button"
             onClick={() => jumpFindMatch(-1)}
             aria-label="Previous match"
-            className={`flex h-7 w-7 items-center justify-center rounded ${
+            className={`flex h-6 w-6 items-center justify-center rounded ${
               isCodeTheme ? 'hover:bg-white/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -922,7 +1098,7 @@ export function ReaderPage() {
             type="button"
             onClick={() => jumpFindMatch(1)}
             aria-label="Next match"
-            className={`flex h-7 w-7 items-center justify-center rounded ${
+            className={`flex h-6 w-6 items-center justify-center rounded ${
               isCodeTheme ? 'hover:bg-white/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -932,7 +1108,7 @@ export function ReaderPage() {
             type="button"
             onClick={() => setFindOpen(false)}
             aria-label="Close find bar"
-            className={`flex h-7 w-7 items-center justify-center rounded ${
+            className={`flex h-6 w-6 items-center justify-center rounded ${
               isCodeTheme ? 'hover:bg-white/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -941,188 +1117,584 @@ export function ReaderPage() {
         </div>
       )}
 
-      {/* Main Reading Viewport */}
-      <main id="main-content" className="relative flex-1 overflow-hidden">
-        {loading ? (
-          <div
-            className={`flex h-full items-center justify-center text-sm opacity-70 ${
-              isCodeTheme ? 'font-mono' : ''
-            }`}
+      {/* ================================================================ */}
+      {/* WORKSPACE BODY (VS Code IDE Shell vs Standard Fullscreen Reader) */}
+      {/* ================================================================ */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* VS Code Activity Bar (Code Editor mode only) */}
+        {isCodeTheme && (
+          <aside
+            aria-label="Editor activity bar"
+            style={{ backgroundColor: '#181818', borderColor: '#2b2b2b' }}
+            className="z-20 flex w-[44px] shrink-0 flex-col items-center justify-between border-r pb-7 pt-1 select-none"
           >
-            {isCodeTheme ? '// loading chapter...' : 'Loading chapter...'}
-          </div>
-        ) : blockedInfo ? (
-          <div className="mx-auto max-w-2xl px-6 pt-24">
-            <BlockedSourceBanner
-              pluginId={novel.pluginId}
-              targetUrl={blockedInfo.url}
-              message={blockedInfo.message}
-              onRetry={() => void loadChapterContent()}
-            />
-          </div>
-        ) : error ? (
-          <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 pt-28 text-center">
-            <p className="text-sm font-medium">{error}</p>
-            <button
-              type="button"
-              onClick={() => void loadChapterContent()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-4 text-xs font-medium text-[var(--lumen-accent-fg)]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry loading chapter
-            </button>
-          </div>
-        ) : r.mode === 'scroll' ? (
-          <div
-            ref={scrollContainerRef}
-            onClick={() => {
-              if (r.hideChromeWhileReading) setChromeVisible((v) => !v);
-            }}
-            onScroll={(e) => {
-              // Ignore scroll events fired by old layout while the next
-              // chapter is loading; they belong to the previous chapter.
-              if (loadedChapterIdRef.current !== chapterId) return;
-              const el = e.currentTarget;
-              const max = Math.max(1, el.scrollHeight - el.clientHeight);
-              const ratio = el.scrollTop / max;
-              persistProgress(ratio);
-              if (r.hideChromeWhileReading && el.scrollTop > 80) {
-                setChromeVisible(false);
-              }
-            }}
-            className={`h-full w-full overflow-y-auto pt-14 pb-24 ${
-              isCodeTheme ? '' : 'transition-[padding] duration-200'
-            } ${settingsOpen ? 'lg:pr-[420px]' : ''}`}
-          >
-            <ShadowChapterView
-              ref={shadowViewRef}
-              html={processedHtml}
-              chapterTitle={chapter.name}
-              readerSettings={r}
-              palette={palette}
-              pluginCustomCss={plugin?.meta.customCSS}
-              pagedWidth={
-                isCodeTheme && settingsOpen && viewportSize.w >= 1024
-                  ? viewportSize.w - 420
-                  : viewportSize.w
-              }
-              pagedHeight={viewportSize.h}
-            />
-
-            {/* End-of-Chapter Navigation Card */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                borderColor: palette.border,
-                backgroundColor: palette.surface,
-                ...(isCodeTheme ? { borderLeft: `2px solid ${palette.accent}` } : {}),
-              }}
-              className={`mx-auto mt-8 mb-16 max-w-xl rounded-xl border p-6 text-center ${
-                isCodeTheme ? 'font-mono' : ''
-              }`}
-            >
-              <div className="text-xs opacity-70">
-                {isCodeTheme ? '// end of file' : 'Finished chapter'}
-              </div>
-              <div
-                className="mt-1 text-base font-semibold"
-                style={isCodeTheme ? { color: palette.accent } : undefined}
+            <div className="flex w-full flex-col items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => setIdeExplorerOpen((v) => !v)}
+                aria-label="Toggle Explorer (chapters)"
+                aria-pressed={ideExplorerOpen}
+                title="Explorer (Chapters)"
+                className={`relative flex h-11 w-full items-center justify-center transition-colors ${
+                  ideExplorerOpen ? 'text-white' : 'text-[#858585] hover:text-white'
+                }`}
               >
-                {chapter.name}
+                {ideExplorerOpen && (
+                  <span className="absolute inset-y-1.5 left-0 w-0.5 bg-[#0078d4]" />
+                )}
+                <Files className="h-[19px] w-[19px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFindOpen((v) => !v)}
+                aria-label="Search in file (Ctrl+F)"
+                aria-pressed={findOpen}
+                title="Search (Ctrl+F)"
+                className={`relative flex h-11 w-full items-center justify-center transition-colors ${
+                  findOpen ? 'text-white' : 'text-[#858585] hover:text-white'
+                }`}
+              >
+                {findOpen && (
+                  <span className="absolute inset-y-1.5 left-0 w-0.5 bg-[#0078d4]" />
+                )}
+                <Search className="h-[19px] w-[19px]" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleBookmark}
+                aria-label={chapter.bookmarked ? 'Remove chapter bookmark' : 'Bookmark chapter (B)'}
+                title={chapter.bookmarked ? 'Bookmarked (B)' : 'Bookmark file (B)'}
+                className={`relative flex h-11 w-full items-center justify-center transition-colors ${
+                  chapter.bookmarked ? 'text-[#4daafc]' : 'text-[#858585] hover:text-white'
+                }`}
+              >
+                <GitBranch className="h-[19px] w-[19px]" />
+                {chapter.bookmarked && (
+                  <span className="absolute right-2 bottom-2.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0078d4] font-mono text-[9px] font-bold text-white">
+                    1
+                  </span>
+                )}
+              </button>
+              {r.mode === 'scroll' && (
+                <button
+                  type="button"
+                  onClick={() => setAutoScrolling((v) => !v)}
+                  aria-label={autoScrolling ? 'Pause auto-scroll' : 'Start auto-scroll (Space)'}
+                  title={autoScrolling ? 'Pause auto-scroll (Space)' : 'Run auto-scroll (Space)'}
+                  className={`flex h-11 w-full items-center justify-center transition-colors ${
+                    autoScrolling ? 'text-[#4ec9b0]' : 'text-[#858585] hover:text-white'
+                  }`}
+                >
+                  {autoScrolling ? (
+                    <Pause className="h-[18px] w-[18px]" />
+                  ) : (
+                    <Play className="h-[18px] w-[18px]" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setTtsOpen((v) => !v)}
+                aria-label="Toggle Read Aloud (T)"
+                title="Read Aloud (T)"
+                className={`flex h-11 w-full items-center justify-center transition-colors ${
+                  ttsOpen ? 'text-[#4daafc]' : 'text-[#858585] hover:text-white'
+                }`}
+              >
+                <Volume2 className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+
+            <div className="flex w-full flex-col items-center gap-0.5">
+              <button
+                type="button"
+                onClick={toggleStealthCodeMode}
+                aria-label="Exit Code Editor mode (C)"
+                title="Switch back to normal reader (C)"
+                className="flex h-10 w-full items-center justify-center text-[#858585] transition-colors hover:text-white"
+              >
+                <BookOpen className="h-[18px] w-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((v) => !v)}
+                aria-label="Editor preferences (S)"
+                title="Editor Preferences (S)"
+                className={`flex h-10 w-full items-center justify-center transition-colors ${
+                  settingsOpen ? 'text-white' : 'text-[#858585] hover:text-white'
+                }`}
+              >
+                <Settings className="h-[18px] w-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+                aria-label="Close editor and return to novel"
+                title="Back to novel"
+                className="flex h-10 w-full items-center justify-center text-[#858585] transition-colors hover:text-white"
+              >
+                <ArrowLeft className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+          </aside>
+        )}
+
+        {/* VS Code Collapsible File Explorer Sidebar (Chapters as .ts files) */}
+        {isCodeTheme && ideExplorerOpen && (
+          <aside
+            aria-label="File explorer chapters"
+            style={{ backgroundColor: '#181818', borderColor: '#2b2b2b', color: '#cccccc' }}
+            className="z-20 flex w-[228px] shrink-0 flex-col border-r pb-7 font-mono text-xs select-none"
+          >
+            <div className="flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.08em] text-[#9d9d9d] uppercase">
+              <span>Explorer</span>
+              <button
+                type="button"
+                onClick={() => setIdeExplorerOpen(false)}
+                aria-label="Close explorer"
+                className="rounded p-0.5 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="px-2 pb-2">
+              <input
+                type="search"
+                value={drawerSearch}
+                onChange={(e) => setDrawerSearch(e.target.value)}
+                placeholder="Filter files..."
+                aria-label="Filter chapter files"
+                style={{ backgroundColor: '#1f1f1f', borderColor: '#3c3c3c', color: '#cccccc' }}
+                className="h-7 w-full rounded border px-2 text-[11px] focus:border-[#0078d4] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#cccccc]">
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#9d9d9d]" />
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#dcb67a]" />
+              <span className="truncate">{novelSlug}</span>
+            </div>
+            <div className="flex-1 overflow-y-auto py-0.5">
+              {filteredDrawerChapters.map((c) => {
+                const isCurrent = c.id === chapterId;
+                const fileName = formatChapterCodeFileName(c);
+                return (
+                  <button
+                    key={c.id}
+                    ref={isCurrent ? activeDrawerItemRef : undefined}
+                    type="button"
+                    onClick={() => goToChapter(c.id!)}
+                    title={c.name}
+                    style={isCurrent ? { backgroundColor: '#37373d', color: '#ffffff' } : undefined}
+                    className={`flex w-full items-center justify-between gap-2 py-1 pr-2.5 pl-6 text-left text-[11px] transition-colors ${
+                      isCurrent
+                        ? ''
+                        : c.read
+                          ? 'text-[#7f848e] hover:bg-white/5'
+                          : 'text-[#cccccc] hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <FileCode2
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: isCurrent ? '#4daafc' : '#519aba' }}
+                      />
+                      <span className="truncate">{fileName}</span>
+                    </span>
+                    <span className="shrink-0 text-[10px]">
+                      {c.bookmarked ? (
+                        <span style={{ color: '#e2c08d' }}>M</span>
+                      ) : c.downloaded ? (
+                        <span style={{ color: '#73c991' }}>U</span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+
+        {/* Right Workspace Column: IDE Tabs + Breadcrumb + Editor Canvas + Minimap */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* VS Code Tab Bar + Breadcrumb Bar (Code Editor mode only) */}
+          {isCodeTheme && (
+            <div className="shrink-0 select-none font-mono">
+              {/* Editor Tabs */}
+              <div
+                style={{ backgroundColor: '#181818', borderColor: '#2b2b2b' }}
+                className="flex h-9 items-stretch justify-between border-b"
+              >
+                <div className="flex min-w-0 items-stretch overflow-x-auto">
+                  {prevChapter && prevCodeFileLabel && (
+                    <button
+                      type="button"
+                      onClick={() => goToChapter(prevChapter.id!)}
+                      title={`Previous: ${prevChapter.name}`}
+                      style={{ borderColor: '#2b2b2b', color: '#9d9d9d' }}
+                      className="hidden h-full max-w-[160px] shrink-0 items-center gap-1.5 border-r px-3 text-[11px] transition-colors hover:bg-[#1f1f1f]/60 hover:text-[#cccccc] sm:flex"
+                    >
+                      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#519aba]/80" />
+                      <span className="truncate">{prevCodeFileLabel}</span>
+                    </button>
+                  )}
+
+                  {/* Active File Tab */}
+                  <div
+                    style={{
+                      backgroundColor: '#1f1f1f',
+                      borderTopColor: '#0078d4',
+                      borderRightColor: '#2b2b2b',
+                      color: '#ffffff',
+                    }}
+                    className="flex h-full max-w-[220px] shrink-0 items-center gap-1.5 border-r border-t-2 px-3 text-[11px]"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#4daafc]" />
+                    <span className="truncate" title={chapter.name}>
+                      {codeFileLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+                      aria-label="Close tab and return to novel"
+                      title="Close tab"
+                      className="ml-1 flex h-4 w-4 items-center justify-center rounded text-[#9d9d9d] hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {nextChapter && nextCodeFileLabel && (
+                    <button
+                      type="button"
+                      onClick={() => goToChapter(nextChapter.id!)}
+                      title={`Next: ${nextChapter.name}`}
+                      style={{ borderColor: '#2b2b2b', color: '#9d9d9d' }}
+                      className="hidden h-full max-w-[160px] shrink-0 items-center gap-1.5 border-r px-3 text-[11px] transition-colors hover:bg-[#1f1f1f]/60 hover:text-[#cccccc] sm:flex"
+                    >
+                      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#519aba]/80" />
+                      <span className="truncate">{nextCodeFileLabel}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Compact IDE Tab-bar Actions */}
+                <div className="flex shrink-0 items-center gap-0.5 px-2 text-[#9d9d9d]">
+                  <button
+                    type="button"
+                    onClick={() => adjustFontSize(-1)}
+                    aria-label="Decrease editor font size"
+                    title="Zoom out text (Ctrl+-)"
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 hover:text-white"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustFontSize(1)}
+                    aria-label="Increase editor font size"
+                    title="Zoom in text (Ctrl+=)"
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 hover:text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen (F)'}
+                    title="Toggle fullscreen (F)"
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/10 hover:text-white"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
-              {autoAdvanceCountdown !== null && nextChapter && (
-                <div className="mt-2 text-xs text-[var(--lumen-accent)]">
-                  Advancing to {nextChapter.name} in {autoAdvanceCountdown}s...
+
+              {/* VS Code Breadcrumb Strip */}
+              {r.showTitleHeader && (
+                <div
+                  style={{ backgroundColor: '#1f1f1f', borderColor: '#2b2b2b', color: '#9d9d9d' }}
+                  className="flex h-6 items-center justify-between gap-4 border-b px-3.5 text-[11px]"
+                >
+                  <div className="flex min-w-0 items-center gap-1">
+                    <span className="hidden sm:inline">src</span>
+                    <ChevronRight className="hidden h-3 w-3 shrink-0 opacity-60 sm:inline" />
+                    <span className="max-w-[180px] truncate">{novelSlug}</span>
+                    <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
+                    <span className="truncate text-[#cccccc]">{codeFileLabel}</span>
+                    <ChevronRight className="hidden h-3 w-3 shrink-0 opacity-60 md:inline" />
+                    <span className="hidden truncate text-[#dcdcaa]/85 md:inline">
+                      renderChapter
+                    </span>
+                  </div>
+                  {readingEstimate.words > 0 && (
+                    <span className="hidden shrink-0 text-[10px] opacity-70 tabular-nums md:inline">
+                      ~{minutesRemaining}m · {readingEstimate.words.toLocaleString()} words
+                    </span>
+                  )}
                 </div>
               )}
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                {prevChapter && (
-                  <button
-                    type="button"
-                    onClick={() => goToChapter(prevChapter.id!)}
-                    style={{ borderColor: palette.border }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-xs font-medium hover:opacity-80"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Previous
-                  </button>
-                )}
-                {nextChapter ? (
-                  <button
-                    type="button"
-                    onClick={() => goToChapter(nextChapter.id!)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-5 text-xs font-semibold text-[var(--lumen-accent-fg)] hover:opacity-90"
-                  >
-                    Next: {nextChapter.name}
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/novel/${novelId}`)}
-                    className="inline-flex h-10 items-center rounded-lg bg-[var(--lumen-accent)] px-5 text-xs font-semibold text-[var(--lumen-accent-fg)]"
-                  >
-                    Back to novel
-                  </button>
+            </div>
+          )}
+
+          {/* Main Reading Viewport + Optional Minimap */}
+          <main id="main-content" className="relative flex min-h-0 flex-1 overflow-hidden">
+            {loading ? (
+              <div
+                className={`flex h-full w-full items-center justify-center text-sm opacity-70 ${
+                  isCodeTheme ? 'font-mono' : ''
+                }`}
+              >
+                {isCodeTheme ? '// loading module...' : 'Loading chapter...'}
+              </div>
+            ) : blockedInfo ? (
+              <div className="mx-auto max-w-2xl px-6 pt-24">
+                <BlockedSourceBanner
+                  pluginId={novel.pluginId}
+                  targetUrl={blockedInfo.url}
+                  message={blockedInfo.message}
+                  onRetry={() => void loadChapterContent()}
+                />
+              </div>
+            ) : error ? (
+              <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 pt-28 text-center">
+                <p className="text-sm font-medium">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadChapterContent()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-4 text-xs font-medium text-[var(--lumen-accent-fg)]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry loading chapter
+                </button>
+              </div>
+            ) : r.mode === 'scroll' ? (
+              <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                <div
+                  ref={scrollContainerRef}
+                  onClick={() => {
+                    if (isCodeTheme || !r.hideChromeWhileReading) return;
+                    if (window.getSelection()?.toString()) return;
+                    setChromeVisible((v) => !v);
+                  }}
+                  onScroll={(e) => {
+                    if (loadedChapterIdRef.current !== chapterId) return;
+                    const el = e.currentTarget;
+                    const max = Math.max(1, el.scrollHeight - el.clientHeight);
+                    const ratio = el.scrollTop / max;
+                    persistProgress(ratio);
+                    if (!isCodeTheme && r.hideChromeWhileReading && el.scrollTop > 80) {
+                      setChromeVisible(false);
+                    }
+                  }}
+                  className={`h-full min-w-0 flex-1 overflow-y-auto ${
+                    isCodeTheme ? 'pb-16' : 'pt-14 pb-24 transition-[padding] duration-200'
+                  } ${settingsOpen ? 'lg:pr-[420px]' : ''}`}
+                >
+                  <ShadowChapterView
+                    ref={shadowViewRef}
+                    html={processedHtml}
+                    chapterTitle={chapter.name}
+                    novelTitle={novel.customTitle || novel.name}
+                    chapterNumber={chapter.number}
+                    prevFile={prevCodeFileLabel}
+                    nextFile={nextCodeFileLabel}
+                    readerSettings={r}
+                    palette={palette}
+                    pluginCustomCss={plugin?.meta.customCSS}
+                    pagedWidth={effectiveWidth}
+                    pagedHeight={viewportSize.h}
+                    onCodeMetricsChange={setCodeMetrics}
+                  />
+
+                  {/* End-of-Chapter Footer: Stealth IDE Action Strip vs Classic Card */}
+                  {isCodeTheme ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ borderColor: '#2b2b2b', backgroundColor: '#181818' }}
+                      className="mx-6 mt-2 mb-12 max-w-[740px] rounded border px-4 py-3 font-mono text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6a9955]">
+                        <span>// EOF {codeFileLabel}</span>
+                        {autoAdvanceCountdown !== null && nextChapter && (
+                          <span className="text-[#4daafc]">
+                            // opening {nextCodeFileLabel} in {autoAdvanceCountdown}s...
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {prevChapter && (
+                          <button
+                            type="button"
+                            onClick={() => goToChapter(prevChapter.id!)}
+                            style={{ borderColor: '#3c3c3c', backgroundColor: '#1f1f1f', color: '#cccccc' }}
+                            className="inline-flex h-8 items-center gap-1.5 rounded border px-3 text-[11px] hover:border-[#0078d4] hover:text-white"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                            <span>{prevCodeFileLabel}</span>
+                          </button>
+                        )}
+                        {nextChapter ? (
+                          <button
+                            type="button"
+                            onClick={() => goToChapter(nextChapter.id!)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded bg-[#0078d4] px-3.5 text-[11px] font-medium text-white hover:bg-[#026ec1]"
+                          >
+                            <span>open ./{nextCodeFileLabel}</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+                            className="inline-flex h-8 items-center rounded bg-[#0078d4] px-3.5 text-[11px] font-medium text-white hover:bg-[#026ec1]"
+                          >
+                            close workspace
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        borderColor: palette.border,
+                        backgroundColor: palette.surface,
+                      }}
+                      className="mx-auto mt-8 mb-16 max-w-xl rounded-xl border p-6 text-center"
+                    >
+                      <div className="text-xs opacity-70">Finished chapter</div>
+                      <div className="mt-1 text-base font-semibold">{chapter.name}</div>
+                      {autoAdvanceCountdown !== null && nextChapter && (
+                        <div className="mt-2 text-xs text-[var(--lumen-accent)]">
+                          Advancing to {nextChapter.name} in {autoAdvanceCountdown}s...
+                        </div>
+                      )}
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                        {prevChapter && (
+                          <button
+                            type="button"
+                            onClick={() => goToChapter(prevChapter.id!)}
+                            style={{ borderColor: palette.border }}
+                            className="inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-xs font-medium hover:opacity-80"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                            Previous
+                          </button>
+                        )}
+                        {nextChapter ? (
+                          <button
+                            type="button"
+                            onClick={() => goToChapter(nextChapter.id!)}
+                            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[var(--lumen-accent)] px-5 text-xs font-semibold text-[var(--lumen-accent-fg)] hover:opacity-90"
+                          >
+                            Next: {nextChapter.name}
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+                            className="inline-flex h-10 items-center rounded-lg bg-[var(--lumen-accent)] px-5 text-xs font-semibold text-[var(--lumen-accent-fg)]"
+                          >
+                            Back to novel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* VS Code Right-Edge Minimap (Interactive click-to-jump!) */}
+                {isCodeTheme && !settingsOpen && (
+                  <CodeMinimap
+                    lines={codeMetrics.minimapLines}
+                    progress={progress}
+                    onJump={jumpToProgressRatio}
+                  />
                 )}
               </div>
-            </div>
-          </div>
-        ) : (
-          /* Paged Mode (CSS Multi-Columns) */
-          <div
-            ref={pagedContainerRef}
-            onWheel={(e) => {
-              if (Math.abs(e.deltaY) >= 20 || Math.abs(e.deltaX) >= 20) {
-                e.preventDefault();
-                goPagedDelta(e.deltaY + e.deltaX > 0 ? 1 : -1);
-              }
-            }}
-            onClick={(e) => {
-              if (!r.pagedClickZones) return;
-              const x = e.clientX / viewportSize.w;
-              if (x < 0.32) goPagedDelta(-1);
-              else if (x > 0.68) goPagedDelta(1);
-              else setChromeVisible((v) => !v);
-            }}
-            className={`h-full w-full overflow-hidden pt-14 pb-10 ${
-              settingsOpen && !isCodeTheme ? 'lg:pr-[420px]' : ''
-            }`}
-          >
-            <ShadowChapterView
-              ref={shadowViewRef}
-              html={processedHtml}
-              chapterTitle={chapter.name}
-              readerSettings={r}
-              palette={palette}
-              pluginCustomCss={plugin?.meta.customCSS}
-              pagedWidth={
-                !isCodeTheme && settingsOpen && viewportSize.w >= 1024
-                  ? viewportSize.w - 420
-                  : viewportSize.w
-              }
-              pagedHeight={viewportSize.h - 96}
-              onPagedMetricsChange={setPageCount}
-            />
-          </div>
-        )}
-      </main>
+            ) : (
+              /* Paged Mode (CSS Multi-Columns) */
+              <div
+                ref={pagedContainerRef}
+                onWheel={(e) => {
+                  if (Math.abs(e.deltaY) >= 20 || Math.abs(e.deltaX) >= 20) {
+                    e.preventDefault();
+                    goPagedDelta(e.deltaY + e.deltaX > 0 ? 1 : -1);
+                  }
+                }}
+                onClick={(e) => {
+                  if (!r.pagedClickZones) return;
+                  if (window.getSelection()?.toString()) return;
+                  const x = e.clientX / viewportSize.w;
+                  if (x < 0.32) goPagedDelta(-1);
+                  else if (x > 0.68) goPagedDelta(1);
+                  else if (!isCodeTheme) setChromeVisible((v) => !v);
+                }}
+                className={`h-full w-full overflow-hidden ${
+                  isCodeTheme ? 'pb-8' : 'pt-14 pb-10'
+                } ${settingsOpen && !isCodeTheme ? 'lg:pr-[420px]' : ''}`}
+              >
+                <ShadowChapterView
+                  ref={shadowViewRef}
+                  html={processedHtml}
+                  chapterTitle={chapter.name}
+                  novelTitle={novel.customTitle || novel.name}
+                  chapterNumber={chapter.number}
+                  prevFile={prevCodeFileLabel}
+                  nextFile={nextCodeFileLabel}
+                  readerSettings={r}
+                  palette={palette}
+                  pluginCustomCss={plugin?.meta.customCSS}
+                  pagedWidth={effectiveWidth}
+                  pagedHeight={viewportSize.h - (isCodeTheme ? 100 : 96)}
+                  onPagedMetricsChange={setPageCount}
+                  onCodeMetricsChange={setCodeMetrics}
+                />
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
 
-      {/* Bottom Status & Navigation Strip */}
+      {/* ================================================================ */}
+      {/* BOTTOM STATUS BAR (VS Code Status Bar vs Standard Reader Footer) */}
+      {/* ================================================================ */}
       <footer
         style={{
-          backgroundColor: palette.surface,
-          borderColor: palette.border,
-          color: palette.muted,
+          backgroundColor: isCodeTheme ? '#181818' : palette.surface,
+          borderColor: isCodeTheme ? '#2b2b2b' : palette.border,
+          color: isCodeTheme ? '#9d9d9d' : palette.muted,
         }}
-        className={`fixed inset-x-0 bottom-0 z-20 border-t transition-opacity duration-200 ${
-          isCodeTheme ? 'font-mono' : ''
-        } ${chromeVisible ? 'opacity-100' : 'opacity-80'}`}
+        className={`fixed inset-x-0 bottom-0 z-30 border-t transition-opacity duration-200 ${
+          isCodeTheme ? 'font-mono select-none' : ''
+        } ${isCodeTheme || chromeVisible ? 'opacity-100' : 'opacity-80'}`}
       >
+        {/* Interactive Scrubbable Progress Bar */}
         {r.showProgressBar && (
           <div
-            className="h-0.5 w-full bg-black/10 dark:bg-white/10"
-            style={isCodeTheme ? { backgroundColor: 'rgba(255, 255, 255, 0.08)' } : undefined}
+            role="slider"
+            tabIndex={0}
+            aria-label="Chapter reading progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            title="Click to jump to position in chapter"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              jumpToProgressRatio((e.clientX - rect.left) / rect.width);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') jumpToProgressRatio(progress + 0.05);
+              else if (e.key === 'ArrowLeft') jumpToProgressRatio(progress - 0.05);
+            }}
+            className="group relative h-1.5 w-full cursor-pointer bg-black/10 transition-[height] dark:bg-white/10"
+            style={isCodeTheme ? { backgroundColor: 'rgba(255, 255, 255, 0.06)', height: '2px' } : undefined}
           >
             <div
               className="h-full bg-[var(--lumen-accent)] transition-[width] duration-150"
@@ -1130,59 +1702,120 @@ export function ReaderPage() {
             />
           </div>
         )}
-        <div className="flex h-9 items-center justify-between gap-4 px-4 text-[11px] tabular-nums">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!prevChapter}
-              onClick={() => prevChapter?.id && goToChapter(prevChapter.id)}
-              aria-label="Previous chapter"
-              className="inline-flex items-center gap-0.5 hover:opacity-100 disabled:opacity-30"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              Prev
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              disabled={!nextChapter}
-              onClick={() => nextChapter?.id && goToChapter(nextChapter.id)}
-              aria-label="Next chapter"
-              className="inline-flex items-center gap-0.5 hover:opacity-100 disabled:opacity-30"
-            >
-              Next
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
 
-          {isCodeTheme && (
-            <div
-              aria-hidden="true"
-              className="hidden min-w-0 items-center gap-3 text-[10px] opacity-70 md:flex"
-            >
-              <span className="inline-flex items-center gap-1">
+        {isCodeTheme ? (
+          <div className="flex h-6 items-center justify-between gap-3 text-[11px] tabular-nums">
+            <div className="flex h-full items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(`/novel/${novelId}`, { replace: true })}
+                title="Back to novel"
+                className="flex h-full items-center gap-1 bg-[#0078d4] px-2.5 text-[10px] font-semibold text-white hover:bg-[#026ec1]"
+              >
+                <span>&gt;&lt;</span>
+                <span className="hidden sm:inline">lumen</span>
+              </button>
+              <span className="inline-flex items-center gap-1 text-[#cccccc]">
                 <GitBranch className="h-3 w-3" />
                 main
               </span>
-              <span>UTF-8</span>
-              <span>LF</span>
-              <span className="hidden lg:inline">TypeScript</span>
-            </div>
-          )}
-
-          <div className="flex items-center gap-3 font-mono">
-            {r.mode === 'paged' && (
-              <span>
-                Page {currentPage + 1} / {pageCount}
+              <span className="hidden items-center gap-2 opacity-80 sm:inline-flex">
+                <span className="inline-flex items-center gap-0.5">
+                  <AlertCircle className="h-3 w-3" />0
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  <AlertTriangle className="h-3 w-3" />0
+                </span>
               </span>
-            )}
-            {r.showPercent && <span>{Math.round(progress * 100)}%</span>}
-            {r.showClock && <span>{clockText}</span>}
+              <div className="flex items-center gap-1.5 border-l border-[#2b2b2b] pl-2.5">
+                <button
+                  type="button"
+                  disabled={!prevChapter}
+                  onClick={() => prevChapter?.id && goToChapter(prevChapter.id)}
+                  aria-label="Previous chapter"
+                  className="inline-flex items-center gap-0.5 hover:text-white disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-3 w-3" />
+                  Prev
+                </button>
+                <span aria-hidden="true" className="opacity-40">|</span>
+                <button
+                  type="button"
+                  disabled={!nextChapter}
+                  onClick={() => nextChapter?.id && goToChapter(nextChapter.id)}
+                  aria-label="Next chapter"
+                  className="inline-flex items-center gap-0.5 hover:text-white disabled:opacity-30"
+                >
+                  Next
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pr-3 text-[10px] text-[#cccccc]">
+              {r.mode === 'paged' ? (
+                <span>
+                  Page {currentPage + 1}/{pageCount}
+                </span>
+              ) : (
+                <span>Ln {currentIdeLine}, Col 1</span>
+              )}
+              <span className="hidden md:inline">Spaces: 2</span>
+              <span className="hidden lg:inline">UTF-8</span>
+              <span className="hidden lg:inline">LF</span>
+              <span className="hidden sm:inline">TypeScript</span>
+              {r.showPercent && <span>{Math.round(progress * 100)}%</span>}
+              {r.showClock && <span>{clockText}</span>}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex h-9 items-center justify-between gap-4 px-4 text-[11px] tabular-nums">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!prevChapter}
+                onClick={() => prevChapter?.id && goToChapter(prevChapter.id)}
+                aria-label="Previous chapter"
+                className="inline-flex items-center gap-0.5 hover:opacity-100 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                disabled={!nextChapter}
+                onClick={() => nextChapter?.id && goToChapter(nextChapter.id)}
+                aria-label="Next chapter"
+                className="inline-flex items-center gap-0.5 hover:opacity-100 disabled:opacity-30"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              {chapters.length > 0 && currentIdx >= 0 && (
+                <span className="hidden opacity-75 sm:inline">
+                  · Ch {currentIdx + 1} / {chapters.length}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 font-mono">
+              {readingEstimate.words > 0 && (
+                <span className="hidden opacity-80 sm:inline">~{minutesRemaining}m left</span>
+              )}
+              {r.mode === 'paged' && (
+                <span>
+                  Page {currentPage + 1} / {pageCount}
+                </span>
+              )}
+              {r.showPercent && <span>{Math.round(progress * 100)}%</span>}
+              {r.showClock && <span>{clockText}</span>}
+            </div>
+          </div>
+        )}
       </footer>
 
-      {/* Searchable Chapter Drawer */}
+      {/* Searchable Chapter Drawer (standard themes) */}
       {drawerOpen && (
         <div
           className="fixed inset-0 z-50 flex bg-black/50"
@@ -1217,23 +1850,39 @@ export function ReaderPage() {
               />
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredDrawerChapters.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => goToChapter(c.id!)}
-                  className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
-                    c.id === chapterId
-                      ? 'bg-[var(--lumen-accent-soft)] font-semibold text-[var(--lumen-accent)]'
-                      : c.read
-                        ? 'text-slate-400'
-                        : 'text-slate-800 dark:text-slate-200'
-                  }`}
-                >
-                  <span className="truncate">{c.name}</span>
-                  {c.downloaded && <span className="shrink-0 text-[10px] text-emerald-600">Offline</span>}
-                </button>
-              ))}
+              {filteredDrawerChapters.map((c) => {
+                const isCurrent = c.id === chapterId;
+                return (
+                  <button
+                    key={c.id}
+                    ref={isCurrent ? activeDrawerItemRef : undefined}
+                    type="button"
+                    onClick={() => goToChapter(c.id!)}
+                    className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                      isCurrent
+                        ? 'bg-[var(--lumen-accent-soft)] font-semibold text-[var(--lumen-accent)]'
+                        : c.read
+                          ? 'text-slate-400'
+                          : 'text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {c.bookmarked && (
+                        <Bookmark className="h-3 w-3 shrink-0 fill-amber-500 text-amber-500" />
+                      )}
+                      <span className="truncate">{c.name}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                      {!c.read && c.progress > 0 && (
+                        <span className="text-[10px] opacity-65">
+                          {Math.round(c.progress * 100)}%
+                        </span>
+                      )}
+                      {c.downloaded && <span className="text-[10px] text-emerald-600">Offline</span>}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </aside>
         </div>
@@ -1247,7 +1896,85 @@ export function ReaderPage() {
       />
 
       {/* TTS Control Bar */}
-      {ttsOpen && <TtsBar tts={tts} onClose={() => setTtsOpen(false)} />}
+      {ttsOpen && <TtsBar tts={tts} onClose={() => setTtsOpen(false)} isCodeTheme={isCodeTheme} />}
+    </div>
+  );
+}
+
+function CodeMinimap({
+  lines,
+  progress,
+  onJump,
+}: {
+  lines: CodeDocumentMetrics['minimapLines'];
+  progress: number;
+  onJump: (ratio: number) => void;
+}) {
+  const sample = useMemo(() => {
+    const maxBars = 180;
+    if (lines.length <= maxBars) return lines;
+    const step = lines.length / maxBars;
+    const out: CodeDocumentMetrics['minimapLines'] = [];
+    for (let i = 0; i < maxBars; i++) {
+      out.push(lines[Math.min(lines.length - 1, Math.floor(i * step))]);
+    }
+    return out;
+  }, [lines]);
+
+  const colorForKind = (kind: CodeDocumentMetrics['minimapLines'][number]['kind']) => {
+    switch (kind) {
+      case 'comment':
+        return 'rgba(106, 153, 85, 0.55)';
+      case 'dialogue':
+        return 'rgba(206, 145, 120, 0.55)';
+      case 'scaffold':
+        return 'rgba(86, 156, 214, 0.45)';
+      case 'media':
+        return 'rgba(78, 201, 176, 0.55)';
+      case 'prose':
+        return 'rgba(212, 212, 212, 0.34)';
+      default:
+        return 'transparent';
+    }
+  };
+
+  return (
+    <div
+      aria-hidden="true"
+      title="Minimap — click to jump"
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        onJump((e.clientY - rect.top) / rect.height);
+      }}
+      style={{ backgroundColor: '#1f1f1f', borderColor: '#2b2b2b' }}
+      className="relative hidden w-[64px] shrink-0 cursor-pointer overflow-hidden border-l pt-2 pb-10 select-none lg:block"
+    >
+      {/* Active Viewport Slider */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bg-white/[0.08] transition-[top] duration-75"
+        style={{
+          top: `${Math.min(82, Math.max(0, progress * 82))}%`,
+          height: '18%',
+        }}
+      />
+      <div className="flex flex-col gap-[2px] px-2">
+        {sample.map((line, i) =>
+          line.kind === 'blank' ? (
+            <div key={i} className="h-[2px]" />
+          ) : (
+            <div
+              key={i}
+              className="h-[2px] rounded-[0.5px]"
+              style={{
+                marginLeft: `${Math.min(12, line.depth * 3)}px`,
+                width: `${Math.max(12, Math.round(line.widthRatio * 42))}px`,
+                backgroundColor: colorForKind(line.kind),
+              }}
+            />
+          )
+        )}
+      </div>
     </div>
   );
 }

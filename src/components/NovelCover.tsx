@@ -37,7 +37,7 @@ export function NovelCover({ src, title, pluginId, className = '' }: NovelCoverP
 
   return (
     <div
-      className={`aspect-[2/3] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900 ${className}`}
+      className={`aspect-[2/3] w-full overflow-hidden rounded-lg border border-slate-200/90 bg-slate-100 shadow-xs transition-shadow group-hover:shadow-md dark:border-slate-800 dark:bg-slate-900 ${className}`}
     >
       <img
         src={resolvedSrc}
@@ -45,7 +45,7 @@ export function NovelCover({ src, title, pluginId, className = '' }: NovelCoverP
         referrerPolicy="no-referrer"
         loading="lazy"
         onError={() => setFailed(true)}
-        className="h-full w-full object-cover"
+        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
       />
     </div>
   );

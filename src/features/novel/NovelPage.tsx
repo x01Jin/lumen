@@ -41,6 +41,7 @@ export function NovelPage() {
   const novelId = Number(novelIdParam);
   const navigate = useNavigate();
 
+  const lastCollectionRoute = useAppStore((s) => s.lastCollectionRoute);
   const novel = useLiveQuery(() => db.novels.get(novelId), [novelId]);
   const allChapters =
     useLiveQuery(
@@ -349,14 +350,30 @@ export function NovelPage() {
 
   const downloadedCount = allChapters.filter((c) => c.downloaded).length;
   const unreadCount = allChapters.filter((c) => !c.read).length;
+  const readCount = allChapters.length - unreadCount;
+  const completionPct =
+    allChapters.length > 0 ? Math.round((readCount / allChapters.length) * 100) : 0;
+
+  const handleJumpToCurrent = () => {
+    if (!primaryChapter?.id) return;
+    const idx = filteredChapters.findIndex((c) => c.id === primaryChapter.id);
+    if (idx >= 0) {
+      rowVirtualizer.scrollToIndex(idx, { align: 'center' });
+    } else {
+      useAppStore.getState().addToast({
+        message: 'Current chapter is hidden by your active filters.',
+        variant: 'info',
+      });
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => navigate(-1)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
+          onClick={() => navigate(lastCollectionRoute || '/')}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-800 dark:bg-[#161b22] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back
@@ -483,6 +500,23 @@ export function NovelPage() {
                 )}
               </div>
             )}
+
+            {allChapters.length > 0 && (
+              <div className="max-w-md space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs text-slate-600 tabular-nums dark:text-slate-400">
+                  <span>
+                    Progress: <strong className="font-semibold text-slate-900 dark:text-slate-200">{readCount}</strong> of {allChapters.length} chapters read
+                  </span>
+                  <span className="font-mono">{completionPct}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-[var(--lumen-accent)] transition-[width] duration-200"
+                    style={{ width: `${completionPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
@@ -574,10 +608,20 @@ export function NovelPage() {
               <button
                 type="button"
                 onClick={handleJumpToChapter}
-                className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium dark:border-slate-700"
+                className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 Jump
               </button>
+              {primaryChapter && (
+                <button
+                  type="button"
+                  onClick={handleJumpToCurrent}
+                  title="Scroll to your current chapter"
+                  className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-[var(--lumen-accent)] hover:bg-[var(--lumen-accent-soft)] dark:border-slate-700"
+                >
+                  Current
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
@@ -676,7 +720,7 @@ export function NovelPage() {
         ) : (
           <div
             ref={listParentRef}
-            className="h-[520px] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800"
+            className="h-[clamp(420px,56vh,680px)] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800"
           >
             <div
               style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}
@@ -741,6 +785,7 @@ export function NovelPage() {
                         <button
                           type="button"
                           onClick={() => void db.chapters.update(ch.id!, { bookmarked: !ch.bookmarked })}
+                          title={ch.bookmarked ? 'Remove bookmark' : 'Bookmark chapter'}
                           aria-label={ch.bookmarked ? `Remove bookmark on ${ch.name}` : `Bookmark ${ch.name}`}
                           className={`flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-200/70 dark:hover:bg-slate-800 ${
                             ch.bookmarked ? 'text-amber-500' : 'text-slate-400'
@@ -758,6 +803,7 @@ export function NovelPage() {
                               progress: !ch.read ? 1 : 0,
                             })
                           }
+                          title={ch.read ? 'Mark as unread' : 'Mark as read'}
                           aria-label={ch.read ? `Mark ${ch.name} unread` : `Mark ${ch.name} read`}
                           className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                         >
@@ -779,6 +825,7 @@ export function NovelPage() {
                             <button
                               type="button"
                               onClick={() => void downloadManager.deleteChapterDownload(ch.id!)}
+                              title="Remove offline download"
                               aria-label={`Delete downloaded ${ch.name}`}
                               className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 hover:bg-rose-50 hover:text-rose-600 dark:text-emerald-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                             >
@@ -788,6 +835,7 @@ export function NovelPage() {
                             <button
                               type="button"
                               onClick={() => void downloadManager.enqueue(novelId, [ch.id!])}
+                              title="Download chapter for offline reading"
                               aria-label={`Download ${ch.name}`}
                               className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
                             >

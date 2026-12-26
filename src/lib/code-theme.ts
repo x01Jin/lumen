@@ -1,10 +1,11 @@
 /**
  * Reader-only "Code Editor" theme helpers.
  *
- * Prose is mapped onto editor syntax categories: control words, built-ins /
- * pronouns, quoted dialogue, numbers, proper nouns and speech verbs. The
- * transform only adds span wrappers around existing text, so the chapter's
- * text content, search, TTS, bionic reading and replace rules keep working.
+ * Prose is mapped onto editor syntax categories: control words, keywords,
+ * built-ins / pronouns, quoted dialogue, numbers, proper nouns and speech/action
+ * verbs. The transform only adds span wrappers around existing text, so the
+ * chapter's text content, search, TTS, bionic reading and replace rules keep
+ * working untouched.
  */
 
 const SKIP_TAGS = new Set(['pre', 'code', 'script', 'style']);
@@ -43,7 +44,14 @@ const CONTROL_WORDS = new Set([
   'if', 'then', 'else', 'while', 'when', 'whenever', 'where', 'wherever',
   'for', 'until', 'unless', 'because', 'although', 'though', 'whether',
   'however', 'therefore', 'but', 'or', 'and', 'not', 'no', 'never', 'nor',
-  'yet', 'so', 'since', 'before', 'after', 'as', 'than',
+  'yet', 'so', 'since', 'before', 'after', 'as', 'than', 'return', 'break',
+  'continue', 'try', 'catch', 'await',
+]);
+
+const STORAGE_WORDS = new Set([
+  'new', 'true', 'false', 'null', 'void', 'nothing', 'empty', 'from',
+  'into', 'within', 'without', 'through', 'let', 'const', 'class', 'type',
+  'default', 'static', 'private', 'public', 'readonly',
 ]);
 
 const BUILTIN_WORDS = new Set([
@@ -68,7 +76,9 @@ const SPEECH_VERBS = new Set([
   'said', 'asked', 'replied', 'answered', 'called', 'whispered', 'murmured',
   'shouted', 'cried', 'explained', 'added', 'continued', 'muttered', 'sighed',
   'laughed', 'snapped', 'exclaimed', 'breathed', 'noted', 'observed',
-  'remarked', 'responded', 'suggested', 'warned',
+  'remarked', 'responded', 'suggested', 'warned', 'paused', 'nodded',
+  'smiled', 'glanced', 'turned', 'stepped', 'opened', 'closed', 'reached',
+  'watched', 'listened', 'waited', 'hesitated', 'insisted', 'promised',
 ]);
 
 interface ScanState {
@@ -78,6 +88,49 @@ interface ScanState {
 
 const WORD_START = /[A-Za-zÀ-ÖØ-öø-ÿ]/;
 const WORD_CHAR = /[A-Za-zÀ-ÖØ-öø-ÿ0-9]/;
+
+export function slugifyCodeSegment(input: string, fallback = 'workspace'): string {
+  const slug = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return slug || fallback;
+}
+
+export function formatChapterCodeFileName(chapter?: {
+  name: string;
+  number?: number | null;
+  position?: number;
+}): string {
+  if (!chapter) return 'chapter.ts';
+  if (chapter.number !== null && chapter.number !== undefined) {
+    const numStr = Number.isInteger(chapter.number)
+      ? String(chapter.number).padStart(2, '0')
+      : String(chapter.number).replace('.', '_');
+    return `chapter-${numStr}.ts`;
+  }
+  const slug = slugifyCodeSegment(chapter.name, 'chapter').slice(0, 28);
+  return `${slug}.ts`;
+}
+
+export function estimateReadingTime(html: string): { words: number; minutes: number } {
+  if (!html) return { words: 0, minutes: 0 };
+  const plain = html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-zA-Z0-9#]+;/g, ' ')
+    .trim();
+  if (!plain) return { words: 0, minutes: 0 };
+  const words = plain.split(/\s+/).filter(Boolean).length;
+  const minutes = Math.max(1, Math.round(words / 235));
+  return { words, minutes };
+}
+
+export function isSceneBreakText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return /^(?:[-_*~•·—–]\s*){3,}$/.test(trimmed);
+}
 
 function quoteCloserAt(text: string, i: number): string | null {
   const ch = text[i];
@@ -102,6 +155,7 @@ function classifyWord(word: string): string | null {
   if (CONTROL_WORDS.has(lower)) return 'lumen-tok-control';
   if (BUILTIN_WORDS.has(lower)) return 'lumen-tok-builtin';
   if (SPEECH_VERBS.has(lower)) return 'lumen-tok-function';
+  if (STORAGE_WORDS.has(lower)) return 'lumen-tok-storage';
   // Capitalised names and places read like types, excluding ALL-CAPS acronyms.
   if (word.length > 1 && /^[A-ZÀ-ÖØ-Þ]/.test(word) && !/^[A-ZÀ-ÖØ-Þ]+$/.test(word)) {
     return 'lumen-tok-type';
@@ -238,17 +292,19 @@ export function highlightCodeThemeProse(html: string): string {
 // ---------------------------------------------------------------------------
 // Code Editor document layout
 //
-// The theme turns a chapter into an editor document: every wrapped visual line
-// gets its own numbered row, prose sits inside decorative array/object blocks,
-// and fold arrows / indentation guides are drawn in the gutter. The generated
-// pseudo-code is visual only: prose keeps its text nodes for search and TTS,
-// while line numbers and fold arrows are CSS generated and never enter
-// textContent.
+// Turns a chapter into an authentic TypeScript source file in VS Code Dark
+// Modern: imports, JSDoc chapter header, exported async function, natural
+// grouped blocks, collapsible image tags, line numbers, fold chevrons, git
+// gutter bars, and indentation guides.
+//
+// All structural scaffolding is aria-hidden="true" and line numbers/semicolons
+// are CSS-generated, so prose text nodes remain untouched for search, TTS,
+// selection, replace rules and bionic reading.
 // ---------------------------------------------------------------------------
 
-const IDE_INDENT_UNIT = 22;
-const IDE_LEFT_BASE = 76;
-const IDE_RIGHT = 20;
+const IDE_INDENT_UNIT = 20;
+const IDE_LEFT_BASE = 84;
+const IDE_RIGHT = 24;
 
 const FOLD_SVG =
   '<svg viewBox="0 0 16 16" width="11" height="11"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -269,11 +325,128 @@ const BLOCK_LEVEL_TAGS = new Set([
 
 type CodePart = [text: string, className?: string];
 
+export interface MinimapLine {
+  depth: number;
+  widthRatio: number;
+  kind: 'scaffold' | 'comment' | 'dialogue' | 'prose' | 'blank' | 'media';
+}
+
+export interface CodeDocumentOptions {
+  novelTitle?: string;
+  chapterNumber?: number | null;
+  prevFile?: string;
+  nextFile?: string;
+  maxWidthCh?: number;
+}
+
+export interface CodeDocumentMetrics {
+  totalLines: number;
+  minimapLines: MinimapLine[];
+}
+
 interface MeasuredFlow {
   nodes: Text[];
   starts: number[];
   lines: Array<{ start: number; end: number }>;
 }
+
+interface SectionTemplate {
+  open: (idx: number) => CodePart[];
+  close: CodePart[];
+}
+
+const SECTION_TEMPLATES: SectionTemplate[] = [
+  {
+    open: (idx) => [
+      ['const', 'lumen-tok-storage'],
+      [' ', ''],
+      [`scene_${String(idx + 1).padStart(2, '0')}`, 'lumen-tok-variable'],
+      [' ', ''],
+      ['=', 'ide-punct'],
+      [' ', ''],
+      ['ctx', 'lumen-tok-variable'],
+      ['.', 'ide-punct'],
+      ['segment', 'lumen-tok-function'],
+      ['(', 'ide-bracket-1'],
+      [`'beat_${idx + 1}'`, 'lumen-tok-string'],
+      [', ', 'ide-punct'],
+      ['()', 'ide-bracket-2'],
+      [' ', ''],
+      ['=>', 'lumen-tok-storage'],
+      [' ', ''],
+      ['{', 'ide-bracket-1'],
+    ],
+    close: [
+      ['}', 'ide-bracket-1'],
+      [')', 'ide-bracket-1'],
+      [';', 'ide-punct'],
+    ],
+  },
+  {
+    open: () => [
+      ['if', 'lumen-tok-control'],
+      [' ', ''],
+      ['(', 'ide-bracket-1'],
+      ['ctx', 'lumen-tok-variable'],
+      ['.', 'ide-punct'],
+      ['active', 'lumen-tok-variable'],
+      [' ', ''],
+      ['&&', 'ide-punct'],
+      [' ', ''],
+      ['state', 'lumen-tok-variable'],
+      ['.', 'ide-punct'],
+      ['ready', 'lumen-tok-variable'],
+      [')', 'ide-bracket-1'],
+      [' ', ''],
+      ['{', 'ide-bracket-1'],
+    ],
+    close: [['}', 'ide-bracket-1']],
+  },
+  {
+    open: (idx) => [
+      ['await', 'lumen-tok-control'],
+      [' ', ''],
+      ['ctx', 'lumen-tok-variable'],
+      ['.', 'ide-punct'],
+      ['resolve', 'lumen-tok-function'],
+      ['(', 'ide-bracket-1'],
+      [`'frame_${idx + 1}'`, 'lumen-tok-string'],
+      [', ', 'ide-punct'],
+      ['async', 'lumen-tok-storage'],
+      [' ', ''],
+      ['()', 'ide-bracket-2'],
+      [' ', ''],
+      ['=>', 'lumen-tok-storage'],
+      [' ', ''],
+      ['{', 'ide-bracket-1'],
+    ],
+    close: [
+      ['}', 'ide-bracket-1'],
+      [')', 'ide-bracket-1'],
+      [';', 'ide-punct'],
+    ],
+  },
+  {
+    open: () => [
+      ['for', 'lumen-tok-control'],
+      [' ', ''],
+      ['(', 'ide-bracket-1'],
+      ['const', 'lumen-tok-storage'],
+      [' ', ''],
+      ['entry', 'lumen-tok-variable'],
+      [' ', ''],
+      ['of', 'lumen-tok-storage'],
+      [' ', ''],
+      ['ctx', 'lumen-tok-variable'],
+      ['.', 'ide-punct'],
+      ['sequence', 'lumen-tok-variable'],
+      [')', 'ide-bracket-1'],
+      [' ', ''],
+      ['{', 'ide-bracket-1'],
+    ],
+    close: [['}', 'ide-bracket-1']],
+  },
+];
 
 function appendCodeParts(code: HTMLElement, parts: CodePart[]): void {
   for (const [text, className] of parts) {
@@ -289,10 +462,15 @@ function appendCodeParts(code: HTMLElement, parts: CodePart[]): void {
   }
 }
 
-function createCodeRow(depth: number, foldable = false): HTMLDivElement {
+function createCodeRow(
+  depth: number,
+  foldable = false,
+  gitMark?: 'added' | 'modified'
+): HTMLDivElement {
   const row = document.createElement('div');
   row.className = 'ide-row';
   row.style.setProperty('--ide-depth', String(depth));
+  if (gitMark) row.dataset.git = gitMark;
 
   const fold = document.createElement('span');
   fold.className = 'ide-fold';
@@ -310,8 +488,13 @@ function createCodeRow(depth: number, foldable = false): HTMLDivElement {
   return row;
 }
 
-function makeScaffoldRow(depth: number, parts: CodePart[], foldable = false): HTMLDivElement {
-  const row = createCodeRow(depth, foldable);
+function makeScaffoldRow(
+  depth: number,
+  parts: CodePart[],
+  foldable = false,
+  gitMark?: 'added' | 'modified'
+): HTMLDivElement {
+  const row = createCodeRow(depth, foldable, gitMark);
   row.classList.add('ide-scaffold');
   row.setAttribute('aria-hidden', 'true');
   appendCodeParts(row.querySelector<HTMLElement>('.ide-code')!, parts);
@@ -326,24 +509,41 @@ function makeBlankRow(depth: number): HTMLDivElement {
 }
 
 function bracketClass(depth: number): string {
-  // Bracket-pair colourisation, cycling gold and orchid like an editor theme.
-  return depth % 2 === 1 ? 'ide-bracket-1' : 'ide-bracket-0';
+  const mod = depth % 3;
+  if (mod === 0) return 'ide-bracket-0';
+  if (mod === 1) return 'ide-bracket-1';
+  return 'ide-bracket-2';
 }
 
-function transformTitle(titleEl: HTMLElement): void {
+function transformTitle(titleEl: HTMLElement, moduleSlug: string): void {
   const title = titleEl.textContent ?? '';
   titleEl.className = 'lumen-chapter-title ide-title-block';
-  const row = createCodeRow(0);
-  row.classList.add('ide-title-row');
-  const code = row.querySelector<HTMLElement>('.ide-code')!;
+
+  const openDoc = makeScaffoldRow(0, [['/**', 'ide-comment']], true);
+  const titleRow = createCodeRow(0);
+  titleRow.classList.add('ide-title-row');
+  const code = titleRow.querySelector<HTMLElement>('.ide-code')!;
   const span = document.createElement('span');
   span.className = 'lumen-chapter-title-text ide-title-text';
   span.textContent = title;
   code.appendChild(span);
-  titleEl.replaceChildren(row);
+
+  const metaDoc = makeScaffoldRow(0, [
+    [' * ', 'ide-comment'],
+    ['@module', 'lumen-tok-storage'],
+    [` ${moduleSlug}`, 'ide-comment'],
+  ]);
+  const closeDoc = makeScaffoldRow(0, [[' */', 'ide-comment']]);
+
+  titleEl.replaceChildren(openDoc, titleRow, metaDoc, closeDoc);
 }
 
-function locateNode(nodes: Text[], starts: number[], offset: number, forEnd: boolean): [Text, number] {
+function locateNode(
+  nodes: Text[],
+  starts: number[],
+  offset: number,
+  forEnd: boolean
+): [Text, number] {
   let acc = 0;
   for (let i = 0; i < nodes.length; i++) {
     const len = nodes[i].nodeValue?.length ?? 0;
@@ -388,7 +588,7 @@ function measureFlowLines(flow: HTMLElement): MeasuredFlow {
 
   const flowRect = flow.getBoundingClientRect();
   const computed = getComputedStyle(flow);
-  const lineHeight = parseFloat(computed.lineHeight) || parseFloat(computed.fontSize) * 1.5 || 28;
+  const lineHeight = parseFloat(computed.lineHeight) || parseFloat(computed.fontSize) * 1.6 || 26;
   const groups = new Map<number, { start: number; end: number }>();
   const range = document.createRange();
 
@@ -440,32 +640,46 @@ function splitPreformatted(el: HTMLElement, depth: number): void {
   el.replaceChildren(...rows);
 }
 
-function splitTextBlock(el: HTMLElement, depth: number): void {
+function splitTextBlock(
+  el: HTMLElement,
+  depth: number,
+  maxWidthCh: number,
+  gitMark?: 'added' | 'modified'
+): void {
   if (el.tagName === 'PRE') {
     splitPreformatted(el, depth);
     return;
   }
 
+  const trimmed = (el.textContent ?? '').trim();
+  const isDialogue = /^["“‘]/.test(trimmed);
+
   el.classList.add('ide-block');
+  if (isDialogue) el.classList.add('ide-dialogue-block');
   if (/^H[1-6]$/.test(el.tagName)) el.classList.add('ide-heading');
 
   const flow = document.createElement('div');
   flow.className = 'ide-flow';
   flow.style.marginLeft = `${IDE_LEFT_BASE + depth * IDE_INDENT_UNIT}px`;
   flow.style.marginRight = `${IDE_RIGHT}px`;
+  flow.style.maxWidth = `${maxWidthCh}ch`;
   while (el.firstChild) flow.appendChild(el.firstChild);
   el.appendChild(flow);
 
   const measured = measureFlowLines(flow);
 
   if (measured.lines.length === 0) {
-    const row = createCodeRow(depth);
+    const row = createCodeRow(depth, false, gitMark);
     el.replaceChildren(row);
     return;
   }
 
   const rows: HTMLDivElement[] = measured.lines.map((line, lineIndex) => {
-    const row = createCodeRow(depth);
+    const row = createCodeRow(depth, false, gitMark);
+    row.classList.add(isDialogue ? 'ide-dialogue-row' : 'ide-prose-row');
+    if (lineIndex === measured.lines.length - 1) {
+      row.classList.add('ide-para-end');
+    }
     const code = row.querySelector<HTMLElement>('.ide-code')!;
     const range = createRangeForLine(measured.nodes, measured.starts, line.start, line.end);
     code.appendChild(range.cloneContents());
@@ -481,25 +695,26 @@ function splitTextBlock(el: HTMLElement, depth: number): void {
   el.replaceChildren(...rows);
 }
 
-function transformFigure(figure: HTMLElement, depth: number): void {
-  const img = figure.querySelector<HTMLImageElement>('img');
-  const caption = figure.querySelector<HTMLElement>('figcaption');
+function transformImageHost(host: HTMLElement, depth: number, maxWidthCh: number): void {
+  const img = host.querySelector<HTMLImageElement>('img');
+  const caption = host.querySelector<HTMLElement>('figcaption');
   if (!img) {
-    if ((figure.textContent ?? '').trim()) splitTextBlock(figure, depth);
-    else figure.remove();
+    if ((host.textContent ?? '').trim()) splitTextBlock(host, depth, maxWidthCh);
+    else host.remove();
     return;
   }
 
-  figure.classList.add('ide-block', 'ide-figure-block');
+  host.classList.add('ide-block', 'ide-figure-block');
   const rawAlt = (img.getAttribute('alt') || 'Illustration').replace(/\s+/g, ' ').trim();
-  const alt = rawAlt.length > 70 ? `${rawAlt.slice(0, 69)}…` : rawAlt;
+  const alt = rawAlt.length > 56 ? `${rawAlt.slice(0, 55)}…` : rawAlt;
 
   const metaRow = createCodeRow(depth);
-  metaRow.classList.add('ide-asset-meta');
+  metaRow.classList.add('ide-asset-meta', 'ide-scaffold');
   metaRow.setAttribute('aria-hidden', 'true');
-  appendCodeParts(metaRow.querySelector<HTMLElement>('.ide-code')!, [
+  const metaCode = metaRow.querySelector<HTMLElement>('.ide-code')!;
+  appendCodeParts(metaCode, [
     ['<', 'ide-punct'],
-    ['Image', 'lumen-tok-type'],
+    ['Asset', 'lumen-tok-type'],
     [' ', ''],
     ['alt', 'lumen-tok-variable'],
     ['=', 'ide-punct'],
@@ -508,43 +723,102 @@ function transformFigure(figure: HTMLElement, depth: number): void {
     ['"', 'lumen-tok-string'],
     [' ', ''],
     ['/>', 'ide-punct'],
+    ['  ', ''],
   ]);
 
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'ide-asset-toggle';
+  toggleBtn.textContent = '// [show preview]';
+  metaCode.appendChild(toggleBtn);
+
+  // Collapsed by default in stealth Code Editor mode so bright novel art never
+  // flashes unexpectedly when someone glances over your shoulder.
   const imageRow = createCodeRow(depth);
-  imageRow.classList.add('ide-asset-preview');
+  imageRow.classList.add('ide-asset-preview', 'ide-asset-collapsed');
   img.classList.add('ide-image');
   imageRow.querySelector<HTMLElement>('.ide-code')!.appendChild(img);
+
+  toggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const collapsed = imageRow.classList.toggle('ide-asset-collapsed');
+    toggleBtn.textContent = collapsed ? '// [show preview]' : '// [hide preview]';
+  });
 
   const rows: HTMLElement[] = [metaRow, imageRow];
   if (caption && (caption.textContent ?? '').trim()) {
     caption.classList.add('ide-caption');
-    splitTextBlock(caption, depth);
+    splitTextBlock(caption, depth, maxWidthCh);
     rows.push(caption);
   } else if (caption) {
     caption.remove();
   }
 
-  figure.replaceChildren(...rows);
+  host.replaceChildren(...rows);
 }
 
-function processUnit(unit: HTMLElement, depth: number): void {
-  const tag = unit.tagName;
-
-  if (tag === 'HR') {
-    const row = makeScaffoldRow(depth, [['// ----------', 'ide-comment']]);
-    row.classList.add('ide-divider-row');
-    unit.replaceWith(row);
-    return;
+function flattenUnits(elements: HTMLElement[]): HTMLElement[] {
+  const flat: HTMLElement[] = [];
+  for (const el of elements) {
+    if (CONTAINER_TAGS.has(el.tagName)) {
+      const childBlocks = Array.from(el.children).filter(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement && BLOCK_LEVEL_TAGS.has(child.tagName)
+      );
+      if (childBlocks.length > 0) {
+        flat.push(...flattenUnits(childBlocks));
+        continue;
+      }
+    }
+    flat.push(el);
   }
+  return flat;
+}
+
+function isDividerUnit(unit: HTMLElement): boolean {
+  if (unit.tagName === 'HR') return true;
+  if (unit.tagName === 'P' && !unit.querySelector('img')) {
+    return isSceneBreakText(unit.textContent ?? '');
+  }
+  return false;
+}
+
+function isImageOnlyParagraph(unit: HTMLElement): boolean {
+  if (unit.tagName !== 'P') return false;
+  const img = unit.querySelector('img');
+  if (!img) return false;
+  const text = (unit.textContent ?? '').trim();
+  return text.length === 0;
+}
+
+function processUnit(
+  unit: HTMLElement,
+  depth: number,
+  maxWidthCh: number,
+  paraIndex: number
+): void {
+  const tag = unit.tagName;
 
   if (tag === 'BLOCKQUOTE') {
     if (!(unit.textContent ?? '').trim() && !unit.querySelector('img')) {
       unit.remove();
       return;
     }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
+    const open = makeScaffoldRow(
+      depth,
+      [
+        ['const', 'lumen-tok-storage'],
+        [' ', ''],
+        ['excerpt', 'lumen-tok-variable'],
+        [' ', ''],
+        ['=', 'ide-punct'],
+        [' ', ''],
+        ['{', bracketClass(depth)],
+      ],
+      true,
+      'modified'
+    );
+    const close = makeScaffoldRow(depth, [['}', bracketClass(depth)], [';', 'ide-punct']]);
     unit.before(open);
     unit.classList.add('ide-quote');
     const innerBlocks = Array.from(unit.children).filter((child) =>
@@ -552,10 +826,10 @@ function processUnit(unit: HTMLElement, depth: number): void {
     );
     if (innerBlocks.length > 0) {
       for (const child of innerBlocks) {
-        splitTextBlock(child as HTMLElement, depth + 1);
+        splitTextBlock(child as HTMLElement, depth + 1, maxWidthCh, 'modified');
       }
     } else {
-      splitTextBlock(unit, depth + 1);
+      splitTextBlock(unit, depth + 1, maxWidthCh, 'modified');
     }
     unit.after(close);
     return;
@@ -566,31 +840,33 @@ function processUnit(unit: HTMLElement, depth: number): void {
       unit.remove();
       return;
     }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
+    const open = makeScaffoldRow(
+      depth,
+      [
+        ['const', 'lumen-tok-storage'],
+        [' ', ''],
+        ['items', 'lumen-tok-variable'],
+        [' ', ''],
+        ['=', 'ide-punct'],
+        [' ', ''],
+        ['[', bracketClass(depth)],
+      ],
+      true
+    );
+    const close = makeScaffoldRow(depth, [[']', bracketClass(depth)], [';', 'ide-punct']]);
     unit.before(open);
     unit.classList.add('ide-list');
     const items = Array.from(unit.children).filter((child) => child.tagName === 'LI');
     for (const item of items) {
-      if ((item.textContent ?? '').trim()) splitTextBlock(item as HTMLElement, depth + 1);
+      if ((item.textContent ?? '').trim()) splitTextBlock(item as HTMLElement, depth + 1, maxWidthCh);
       else item.remove();
     }
     unit.after(close);
     return;
   }
 
-  if (tag === 'FIGURE') {
-    if (!(unit.textContent ?? '').trim() && !unit.querySelector('img')) {
-      unit.remove();
-      return;
-    }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
-    unit.before(open);
-    transformFigure(unit, depth + 1);
-    unit.after(close);
+  if (tag === 'FIGURE' || isImageOnlyParagraph(unit)) {
+    transformImageHost(unit, depth, maxWidthCh);
     return;
   }
 
@@ -599,12 +875,9 @@ function processUnit(unit: HTMLElement, depth: number): void {
       unit.remove();
       return;
     }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
+    const open = makeScaffoldRow(depth, [['/* table */', 'ide-comment']]);
     unit.before(open);
     unit.classList.add('ide-block', 'ide-table-block');
-    unit.after(close);
     return;
   }
 
@@ -613,82 +886,39 @@ function processUnit(unit: HTMLElement, depth: number): void {
       unit.remove();
       return;
     }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
-    unit.before(open);
-    splitPreformatted(unit, depth + 1);
-    unit.after(close);
+    splitPreformatted(unit, depth);
     return;
   }
 
-  if (TEXT_BLOCK_TAGS.has(tag)) {
+  if (TEXT_BLOCK_TAGS.has(tag) || CONTAINER_TAGS.has(tag) || (unit.textContent ?? '').trim()) {
     if (!(unit.textContent ?? '').trim() && !unit.querySelector('img')) {
       unit.remove();
       return;
     }
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
-    unit.before(open);
-    splitTextBlock(unit, depth + 1);
-    unit.after(close);
+    const gitMark = paraIndex % 7 === 2 ? 'added' : paraIndex % 9 === 5 ? 'modified' : undefined;
+    splitTextBlock(unit, depth, maxWidthCh, gitMark);
     return;
   }
 
-  if (CONTAINER_TAGS.has(tag)) {
-    const childBlocks = Array.from(unit.children).filter(
-      (child): child is HTMLElement =>
-        child instanceof HTMLElement && BLOCK_LEVEL_TAGS.has(child.tagName)
-    );
-    if (childBlocks.length > 0) {
-      for (const child of childBlocks) processUnit(child, depth);
-      return;
-    }
-    // A div/span wrapper around inline content is one prose block, not a
-    // series of nested code blocks.
-    if ((unit.textContent ?? '').trim()) {
-      const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-      const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-      close.classList.add('ide-close-row');
-      unit.before(open);
-      splitTextBlock(unit, depth + 1);
-      unit.after(close);
-      return;
-    }
-    unit.remove();
-    return;
-  }
-
-  // Unknown element: either recurse into its block children or treat its text
-  // as one more code block.
-  const nested = Array.from(unit.children).filter(
-    (child): child is HTMLElement =>
-      child instanceof HTMLElement && BLOCK_LEVEL_TAGS.has(child.tagName)
-  );
-  if (nested.length > 0) {
-    for (const child of nested) processUnit(child, depth);
-    return;
-  }
-  if ((unit.textContent ?? '').trim()) {
-    const open = makeScaffoldRow(depth, [['{', bracketClass(depth)]], true);
-    const close = makeScaffoldRow(depth, [['},', bracketClass(depth)]]);
-    close.classList.add('ide-close-row');
-    unit.before(open);
-    splitTextBlock(unit, depth + 1);
-    unit.after(close);
-  } else {
-    unit.remove();
-  }
+  unit.remove();
 }
 
 /**
- * Rebuilds the chapter's shadow DOM into an IDE editor document. Call after
- * innerHTML has been set and the code-theme styles are active.
+ * Rebuilds the chapter's shadow DOM into an authentic TypeScript IDE document.
+ * Call after innerHTML has been set and the code-theme styles are active.
  */
-export function renderCodeThemeDocument(container: HTMLElement): void {
+export function renderCodeThemeDocument(
+  container: HTMLElement,
+  options: CodeDocumentOptions = {}
+): CodeDocumentMetrics {
   container.classList.add('ide-document');
   const titleEl = container.querySelector<HTMLElement>(':scope > h1.lumen-chapter-title');
+  const moduleSlug = slugifyCodeSegment(options.novelTitle || 'lumen-novel', 'lumen-novel');
+  const fnName =
+    options.chapterNumber !== null && options.chapterNumber !== undefined
+      ? `renderChapter${String(options.chapterNumber).replace(/[^0-9]/g, '') || 'Scene'}`
+      : 'renderChapterScene';
+  const maxWidthCh = Math.max(58, Math.min(98, options.maxWidthCh ?? 82));
 
   // Stray root-level text nodes cannot participate in block layout; wrap them.
   for (const node of Array.from(container.childNodes)) {
@@ -699,45 +929,236 @@ export function renderCodeThemeDocument(container: HTMLElement): void {
     }
   }
 
-  if (titleEl) transformTitle(titleEl);
-
-  const units = Array.from(container.children).filter(
+  const rawUnits = Array.from(container.children).filter(
     (el): el is HTMLElement =>
       el instanceof HTMLElement && el !== titleEl && !el.classList.contains('ide-row')
   );
+  const units = flattenUnits(rawUnits);
 
-  const arrayOpen = makeScaffoldRow(
+  // Authentic TypeScript file imports
+  const importRows: HTMLDivElement[] = [
+    makeScaffoldRow(0, [
+      ['import', 'lumen-tok-control'],
+      [' ', ''],
+      ['type', 'lumen-tok-storage'],
+      [' ', ''],
+      ['{', 'ide-bracket-0'],
+      [' ', ''],
+      ['SceneContext', 'lumen-tok-type'],
+      [', ', 'ide-punct'],
+      ['NarrativeResult', 'lumen-tok-type'],
+      [' ', ''],
+      ['}', 'ide-bracket-0'],
+      [' ', ''],
+      ['from', 'lumen-tok-control'],
+      [' ', ''],
+      ["'@lumen/runtime'", 'lumen-tok-string'],
+      [';', 'ide-punct'],
+    ]),
+  ];
+
+  if (options.prevFile) {
+    const prevBase = options.prevFile.replace(/\.ts$/, '');
+    importRows.push(
+      makeScaffoldRow(0, [
+        ['import', 'lumen-tok-control'],
+        [' ', ''],
+        ['{', 'ide-bracket-0'],
+        [' ', ''],
+        ['state', 'lumen-tok-variable'],
+        [' ', ''],
+        ['}', 'ide-bracket-0'],
+        [' ', ''],
+        ['from', 'lumen-tok-control'],
+        [' ', ''],
+        [`'./${prevBase}'`, 'lumen-tok-string'],
+        [';', 'ide-punct'],
+      ])
+    );
+  }
+  importRows.push(makeBlankRow(0));
+
+  if (titleEl) {
+    transformTitle(titleEl, moduleSlug);
+    for (const r of importRows) titleEl.before(r);
+  } else {
+    container.prepend(...importRows);
+  }
+
+  const fnOpen = makeScaffoldRow(
     0,
     [
-      ['const', 'lumen-tok-storage'],
+      ['export', 'lumen-tok-control'],
       [' ', ''],
-      ['chapter', 'lumen-tok-variable'],
+      ['async', 'lumen-tok-storage'],
       [' ', ''],
-      ['=', 'ide-punct'],
+      ['function', 'lumen-tok-storage'],
       [' ', ''],
-      ['[', 'ide-bracket-0'],
+      [fnName, 'lumen-tok-function'],
+      ['(', 'ide-bracket-0'],
+      ['ctx', 'lumen-tok-variable'],
+      [': ', 'ide-punct'],
+      ['SceneContext', 'lumen-tok-type'],
+      [')', 'ide-bracket-0'],
+      [': ', 'ide-punct'],
+      ['Promise', 'lumen-tok-type'],
+      ['<', 'ide-punct'],
+      ['NarrativeResult', 'lumen-tok-type'],
+      ['>', 'ide-punct'],
+      [' ', ''],
+      ['{', 'ide-bracket-0'],
     ],
     true
   );
-  if (titleEl) titleEl.after(arrayOpen);
-  else container.prepend(arrayOpen);
 
-  for (const unit of units) processUnit(unit, 1);
+  if (titleEl) titleEl.after(fnOpen);
+  else importRows[importRows.length - 1].after(fnOpen);
 
-  const arrayClose = makeScaffoldRow(0, [[']', 'ide-bracket-0'], [';', 'ide-punct']]);
-  container.appendChild(arrayClose);
+  // Group paragraphs into realistic TypeScript code sections (2–3 units per
+  // section, splitting cleanly on scene breaks).
+  let sectionIdx = 0;
+  let unitsInSection = 0;
+  let activeTemplate: SectionTemplate | null = null;
+  let lastPlacedNode: ChildNode = fnOpen;
 
-  // Blank numbered lines between adjacent blocks, as in a real editor.
-  const closeRows = Array.from(container.querySelectorAll<HTMLElement>('.ide-close-row'));
-  closeRows.forEach((row, index) => {
-    if (index >= closeRows.length - 1) return;
-    const depth = Number(row.style.getPropertyValue('--ide-depth') || '1');
-    row.after(makeBlankRow(depth));
-  });
+  const openSection = (beforeNode: ChildNode) => {
+    const tpl = SECTION_TEMPLATES[sectionIdx % SECTION_TEMPLATES.length];
+    const openRow = makeScaffoldRow(1, tpl.open(sectionIdx), true);
+    beforeNode.after(openRow);
+    activeTemplate = tpl;
+    unitsInSection = 0;
+    lastPlacedNode = openRow;
+  };
 
-  // One continuous line-number column for title, structure and prose alike.
+  const closeSection = () => {
+    if (!activeTemplate) return;
+    const closeRow = makeScaffoldRow(1, activeTemplate.close);
+    lastPlacedNode.after(closeRow);
+    const blank = makeBlankRow(1);
+    closeRow.after(blank);
+    lastPlacedNode = blank;
+    activeTemplate = null;
+    sectionIdx++;
+    unitsInSection = 0;
+  };
+
+  const sectionTargetSize = (idx: number) => (idx % 3 === 1 ? 2 : 3);
+
+  for (let i = 0; i < units.length; i++) {
+    const unit = units[i];
+    if (!unit.isConnected) continue;
+
+    if (isDividerUnit(unit)) {
+      closeSection();
+      const divider = makeScaffoldRow(1, [
+        ['// ── scene transition ─────────────────────────────────', 'ide-comment'],
+      ]);
+      divider.classList.add('ide-divider-row');
+      unit.replaceWith(divider);
+      const blank = makeBlankRow(1);
+      divider.after(blank);
+      lastPlacedNode = blank;
+      continue;
+    }
+
+    const empty = !(unit.textContent ?? '').trim() && !unit.querySelector('img');
+    if (empty) {
+      unit.remove();
+      continue;
+    }
+
+    if (!activeTemplate) {
+      openSection(lastPlacedNode);
+    } else if (unitsInSection > 0) {
+      const spacer = makeBlankRow(2);
+      lastPlacedNode.after(spacer);
+      lastPlacedNode = spacer;
+    }
+
+    // Move unit right after lastPlacedNode so DOM order matches visual grouping
+    if (unit.previousSibling !== lastPlacedNode) {
+      lastPlacedNode.after(unit);
+    }
+
+    processUnit(unit, 2, maxWidthCh, i);
+    // Find the last node created for/around this unit (blockquote/list append a close row)
+    let cursor: ChildNode = unit;
+    while (
+      cursor.nextSibling instanceof HTMLElement &&
+      cursor.nextSibling.classList.contains('ide-scaffold') &&
+      !units.includes(cursor.nextSibling)
+    ) {
+      cursor = cursor.nextSibling;
+    }
+    lastPlacedNode = cursor;
+    unitsInSection++;
+
+    if (unitsInSection >= sectionTargetSize(sectionIdx)) {
+      closeSection();
+    }
+  }
+
+  closeSection();
+
+  const returnRow = makeScaffoldRow(1, [
+    ['return', 'lumen-tok-control'],
+    [' ', ''],
+    ['ctx', 'lumen-tok-variable'],
+    ['.', 'ide-punct'],
+    ['commit', 'lumen-tok-function'],
+    ['()', 'ide-bracket-1'],
+    [';', 'ide-punct'],
+  ]);
+  const fnClose = makeScaffoldRow(0, [['}', 'ide-bracket-0']]);
+  lastPlacedNode.after(returnRow);
+  returnRow.after(fnClose);
+
+  let tail: ChildNode = fnClose;
+  if (options.nextFile) {
+    const nextBase = options.nextFile.replace(/\.ts$/, '');
+    const spacer = makeBlankRow(0);
+    const exportNext = makeScaffoldRow(0, [
+      ['export', 'lumen-tok-control'],
+      [' ', ''],
+      ['{', 'ide-bracket-0'],
+      [' ', ''],
+      ['nextChapter', 'lumen-tok-variable'],
+      [' ', ''],
+      ['}', 'ide-bracket-0'],
+      [' ', ''],
+      ['from', 'lumen-tok-control'],
+      [' ', ''],
+      [`'./${nextBase}'`, 'lumen-tok-string'],
+      [';', 'ide-punct'],
+    ]);
+    tail.after(spacer);
+    spacer.after(exportNext);
+    tail = exportNext;
+  }
+
+  // Assign continuous 1..N line numbers and build minimap metadata
+  const minimapLines: MinimapLine[] = [];
   let lineNumber = 1;
   container.querySelectorAll<HTMLElement>('.ide-row').forEach((row) => {
+    if (row.classList.contains('ide-asset-collapsed')) {
+      row.dataset.line = '·';
+      return;
+    }
     row.dataset.line = String(lineNumber++);
+    const depth = Number(row.style.getPropertyValue('--ide-depth') || '0');
+    const textLen = (row.querySelector('.ide-code')?.textContent ?? '').trim().length;
+    const widthRatio = Math.min(1, textLen / Math.max(40, maxWidthCh));
+    let kind: MinimapLine['kind'] = 'prose';
+    if (row.classList.contains('ide-blank')) kind = 'blank';
+    else if (row.classList.contains('ide-title-row') || row.classList.contains('ide-divider-row'))
+      kind = 'comment';
+    else if (row.classList.contains('ide-asset-meta')) kind = 'media';
+    else if (row.classList.contains('ide-scaffold')) kind = 'scaffold';
+    else if (row.classList.contains('ide-dialogue-row')) kind = 'dialogue';
+    minimapLines.push({ depth, widthRatio, kind });
   });
+
+  const totalLines = Math.max(1, lineNumber - 1);
+  container.dataset.ideLines = String(totalLines);
+  return { totalLines, minimapLines };
 }

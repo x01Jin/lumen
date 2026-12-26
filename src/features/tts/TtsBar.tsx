@@ -16,9 +16,10 @@ import type { TtsController } from './useTts';
 interface TtsBarProps {
   tts: TtsController;
   onClose: () => void;
+  isCodeTheme?: boolean;
 }
 
-export function TtsBar({ tts, onClose }: TtsBarProps) {
+export function TtsBar({ tts, onClose, isCodeTheme = false }: TtsBarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const ttsSettings = useAppStore((s) => s.settings.tts);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -31,7 +32,16 @@ export function TtsBar({ tts, onClose }: TtsBarProps) {
     <div
       role="region"
       aria-label="Text-to-speech controls"
-      className="fixed bottom-4 left-1/2 z-40 w-[min(680px,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur dark:border-slate-700 dark:bg-[#161b22]/95"
+      style={
+        isCodeTheme
+          ? { backgroundColor: '#181818', borderColor: '#2b2b2b', color: '#cccccc' }
+          : undefined
+      }
+      className={`fixed bottom-8 left-1/2 z-40 w-[min(680px,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border shadow-2xl backdrop-blur ${
+        isCodeTheme
+          ? 'font-mono'
+          : 'border-slate-200 bg-white/95 dark:border-slate-700 dark:bg-[#161b22]/95'
+      }`}
     >
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <div className="flex items-center gap-2">

@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, forwardRef } from 'react';
 import { READER_FONTS, type ReaderThemePalette } from '../../db/defaults';
 import { highlightSearchMatchesInRoot } from '../../lib/bionic';
-import { renderCodeThemeDocument } from '../../lib/code-theme';
+import {
+  renderCodeThemeDocument,
+  type CodeDocumentMetrics,
+} from '../../lib/code-theme';
 import type { ReaderSettings } from '../../types';
 
 export interface ShadowChapterHandle {
@@ -15,12 +18,17 @@ export interface ShadowChapterHandle {
 interface ShadowChapterViewProps {
   html: string;
   chapterTitle: string;
+  novelTitle?: string;
+  chapterNumber?: number | null;
+  prevFile?: string;
+  nextFile?: string;
   readerSettings: ReaderSettings;
   palette: ReaderThemePalette;
   pluginCustomCss?: string;
   pagedWidth: number;
   pagedHeight: number;
   onPagedMetricsChange?: (pageCount: number) => void;
+  onCodeMetricsChange?: (metrics: CodeDocumentMetrics) => void;
 }
 
 export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterViewProps>(
@@ -28,12 +36,17 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
     {
       html,
       chapterTitle,
+      novelTitle,
+      chapterNumber,
+      prevFile,
+      nextFile,
       readerSettings,
       palette,
       pluginCustomCss,
       pagedWidth,
       pagedHeight,
       onPagedMetricsChange,
+      onCodeMetricsChange,
     },
     ref
   ) {
@@ -49,19 +62,24 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         : READER_FONTS.find((f) => f.id === readerSettings.fontFamily)?.stack ??
           '"Literata", Georgia, serif';
 
-    const codeFontSize = Math.max(12, readerSettings.fontSize - 1);
-    const codeLayoutKey = isCodeTheme ? `${readerSettings.fontSize}:${pagedWidth}` : 0;
+    const codeFontSize = Math.max(12, Math.min(24, readerSettings.fontSize - 2));
+    const codeLineHeight = Math.max(1.45, Math.min(2.1, Number(readerSettings.lineHeight.toFixed(2))));
+    const codeMaxWidthCh = Math.max(58, Math.min(98, readerSettings.maxWidthCh + 10));
+    const codeLayoutKey = isCodeTheme
+      ? `${codeFontSize}:${codeLineHeight}:${codeMaxWidthCh}:${pagedWidth}`
+      : 0;
     const isPagedCode = readerSettings.mode === 'paged';
 
     // Code Editor theme: VS Code Dark Modern surface, IDE typography, a gutter
-    // number for every visual line and decorative code structure around prose.
+    // number for every visual line, git diff gutter markers, Prettier column
+    // ruler, collapsible media tags, and authentic TypeScript scaffolding.
     const codeThemeCss = isCodeTheme
       ? `
         .lumen-chapter-root {
-          font-family: "Cascadia Code", "Cascadia Mono", Consolas, "JetBrains Mono", ui-monospace, monospace;
+          font-family: "JetBrains Mono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
           font-size: ${codeFontSize}px;
           font-weight: 400;
-          line-height: 1.5;
+          line-height: ${codeLineHeight};
           letter-spacing: 0;
           word-spacing: 0;
           text-align: left;
@@ -70,6 +88,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           font-feature-settings: "liga" 0, "calt" 0;
           color: #d4d4d4;
           overflow-wrap: normal;
+          position: relative;
           ${
             isPagedCode
               ? `
@@ -77,14 +96,21 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
                 column-width: ${Math.max(320, pagedWidth)}px;
                 column-gap: 0px;
                 column-fill: auto;
-                padding: 6px 0 16px 0;
+                padding: 8px 0 16px 0;
                 max-width: none;
               `
               : `
                 width: 100%;
                 max-width: none;
                 margin: 0;
-                padding: 6px 0 84px 0;
+                padding: 10px 0 56px 0;
+                background-image: linear-gradient(
+                  to right,
+                  transparent calc(84px + 40px + ${codeMaxWidthCh}ch),
+                  rgba(255, 255, 255, 0.055) calc(84px + 40px + ${codeMaxWidthCh}ch),
+                  rgba(255, 255, 255, 0.055) calc(84px + 41px + ${codeMaxWidthCh}ch),
+                  transparent calc(84px + 41px + ${codeMaxWidthCh}ch)
+                );
               `
           }
         }
@@ -100,7 +126,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           padding: 0 !important;
           font-size: inherit !important;
           font-weight: 400 !important;
-          line-height: 1.5 !important;
+          line-height: ${codeLineHeight} !important;
           color: #6a9955 !important;
           letter-spacing: 0 !important;
           text-wrap: wrap !important;
@@ -110,29 +136,35 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           font-style: italic;
         }
         .ide-title-text::before {
-          content: '// ' / '';
+          content: ' * ' / '';
         }
         .ide-row {
           display: grid;
-          grid-template-columns: 30px 16px calc(var(--ide-depth, 0) * 22px) minmax(0, 1fr);
+          grid-template-columns: 36px 16px calc(var(--ide-depth, 0) * 20px) minmax(0, 1fr);
           column-gap: 6px;
           align-items: start;
-          padding: 0 20px 0 12px;
+          padding: 0 24px 0 14px;
           margin: 0;
-          min-height: 1.5em;
+          min-height: ${codeLineHeight}em;
           position: relative;
           color: #d4d4d4;
           font-size: 1em;
-          line-height: 1.5;
+          line-height: ${codeLineHeight};
           break-inside: avoid;
+        }
+        .ide-row.ide-scaffold {
+          opacity: 0.72;
+        }
+        .ide-row.ide-scaffold:hover {
+          opacity: 0.96;
         }
         .ide-row::before {
           content: attr(data-line) / '';
           grid-column: 1;
           text-align: right;
-          color: #8f8f8f;
-          font-size: 0.76em;
-          line-height: 1.97;
+          color: #6e7681;
+          font-size: 0.78em;
+          line-height: ${(codeLineHeight / 0.78).toFixed(2)};
           font-weight: 400;
           font-variant-numeric: tabular-nums;
           letter-spacing: 0;
@@ -140,20 +172,39 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           pointer-events: none;
           white-space: nowrap;
         }
+        .ide-row[data-git="added"]::after,
+        .ide-row[data-git="modified"]::after {
+          content: '' / '';
+          position: absolute;
+          left: 55px;
+          top: 0;
+          bottom: 0;
+          width: 2px;
+          pointer-events: none;
+        }
+        .ide-row[data-git="added"]::after {
+          background: rgba(88, 124, 12, 0.85);
+        }
+        .ide-row[data-git="modified"]::after {
+          background: rgba(12, 125, 157, 0.85);
+        }
         .ide-row:hover {
-          background: rgba(255, 255, 255, 0.035);
+          background: rgba(255, 255, 255, 0.032);
         }
         .ide-row:hover::before {
-          color: #c6c6c6;
+          color: #cccccc;
         }
         .ide-fold {
           grid-column: 2;
           display: flex;
           align-items: center;
           justify-content: center;
-          height: 1.5em;
-          color: #c5c5c5;
+          height: ${codeLineHeight}em;
+          color: #8f8f8f;
           pointer-events: none;
+        }
+        .ide-row:hover .ide-fold {
+          color: #cccccc;
         }
         .ide-fold svg {
           display: block;
@@ -161,11 +212,11 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         .ide-guide {
           grid-column: 3;
           align-self: stretch;
-          min-height: 1.5em;
+          min-height: ${codeLineHeight}em;
           background-image: repeating-linear-gradient(
             to right,
-            rgba(64, 64, 64, 0.86) 0 1px,
-            transparent 1px 22px
+            rgba(64, 64, 64, 0.78) 0 1px,
+            transparent 1px 20px
           );
           background-position: left top;
           pointer-events: none;
@@ -173,8 +224,15 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         .ide-code {
           grid-column: 4;
           min-width: 0;
+          max-width: ${codeMaxWidthCh}ch;
           white-space: normal;
           overflow-wrap: anywhere;
+        }
+        .ide-row.ide-para-end .ide-code::after {
+          content: ';' / '';
+          color: rgba(212, 212, 212, 0.26);
+          user-select: none;
+          pointer-events: none;
         }
         .lumen-tok-control {
           color: #c586c0;
@@ -206,8 +264,11 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         .ide-bracket-1 {
           color: #da70d6;
         }
+        .ide-bracket-2 {
+          color: #179fff;
+        }
         .ide-punct {
-          color: #d4d4d4;
+          color: #cccccc;
         }
         .ide-comment {
           color: #6a9955;
@@ -241,7 +302,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           font-style: normal;
         }
         .ide-quote .ide-row {
-          background: rgba(86, 156, 214, 0.065);
+          background: rgba(86, 156, 214, 0.06);
         }
         .ide-list {
           margin: 0 !important;
@@ -256,6 +317,7 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         }
         .ide-pre-block .ide-code {
           white-space: pre;
+          max-width: none;
         }
         .ide-figure-block {
           margin: 0 !important;
@@ -263,13 +325,27 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           text-align: left !important;
           break-inside: avoid;
         }
+        .ide-asset-toggle {
+          all: unset;
+          cursor: pointer;
+          color: #6a9955;
+          font-style: italic;
+          font-size: 0.92em;
+        }
+        .ide-asset-toggle:hover {
+          color: #89d185;
+          text-decoration: underline;
+        }
+        .ide-asset-collapsed {
+          display: none !important;
+        }
         .ide-figure-block .ide-image {
           display: block;
-          max-width: min(620px, 100%);
+          max-width: min(560px, 100%);
           max-height: 260px;
           width: auto;
           height: auto;
-          margin: 2px 0 6px;
+          margin: 4px 0 8px;
           border: 1px solid #2b2b2b;
           border-radius: 4px;
           background: #181818;
@@ -323,19 +399,25 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
           font-weight: 700;
         }
         mark.lumen-find {
-          color: #111827;
+          background: rgba(234, 92, 0, 0.38);
+          color: #ffffff;
+          outline: 1px solid rgba(234, 92, 0, 0.7);
+          border-radius: 2px;
         }
         mark.lumen-find * {
           color: inherit;
         }
         mark.lumen-find.lumen-find-current {
+          background: rgba(234, 92, 0, 0.78);
           color: #ffffff;
+          outline: 1px solid #f48771;
         }
         mark.lumen-find.lumen-find-current * {
           color: inherit;
         }
         .lumen-tts-active {
-          background: rgba(0, 120, 212, 0.18);
+          background: rgba(0, 120, 212, 0.2);
+          border-radius: 2px;
         }
       `
       : '';
@@ -487,10 +569,19 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+      container.classList.remove('ide-document');
+      delete container.dataset.ideLines;
       container.innerHTML = `<h1 class="lumen-chapter-title"><span class="lumen-chapter-title-text">${escapedTitle}</span></h1>${html}`;
 
       if (isCodeTheme) {
-        renderCodeThemeDocument(container);
+        const metrics = renderCodeThemeDocument(container, {
+          novelTitle,
+          chapterNumber,
+          prevFile,
+          nextFile,
+          maxWidthCh: codeMaxWidthCh,
+        });
+        onCodeMetricsChange?.(metrics);
       }
 
       if (readerSettings.mode === 'paged') {
@@ -503,11 +594,17 @@ export const ShadowChapterView = forwardRef<ShadowChapterHandle, ShadowChapterVi
     }, [
       html,
       chapterTitle,
+      novelTitle,
+      chapterNumber,
+      prevFile,
+      nextFile,
       readerSettings.mode,
       pagedWidth,
       onPagedMetricsChange,
+      onCodeMetricsChange,
       isCodeTheme,
       codeLayoutKey,
+      codeMaxWidthCh,
     ]);
 
     // Recompute page count when typography/layout changes in paged mode
