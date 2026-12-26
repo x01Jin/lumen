@@ -1,7 +1,7 @@
 {
   "name": "lumen-reader",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Desktop light novel reader with LNReader plugin support",
   "author": {
     "name": "Jin Mori",
@@ -33,12 +33,15 @@
     "dist:mac": "npm run build:desktop && electron-builder --mac --publish never",
     "dist:linux": "npm run build:desktop && electron-builder --linux --publish never",
     "preview": "vite preview",
-    "clean": "rm -rf dist dist-electron release server.js",
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const p of ['dist', 'dist-electron', 'release', 'server.js']) rmSync(p, { recursive: true, force: true });\"",
     "lint": "tsc --noEmit",
     "lint:electron": "tsc -p electron/tsconfig.json --noEmit",
     "test": "tsx --test src/lib/*.test.ts"
   },
   "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
@@ -51,15 +54,22 @@
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-virtual": "^3.15.4",
     "@types/dompurify": "^3.2.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
     "@types/qs": "^6.15.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "cheerio": "^1.2.0",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
     "dayjs": "^1.11.23",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "dompurify": "^3.5.2",
-    "dotenv": "^18.0.10",
-    "electron-updater": "^6.3.9",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.28.0",
     "express": "^5.3.0",
     "htmlparser2": "^12.0.0",
     "jszip": "^3.10.2",
@@ -68,27 +78,12 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-router-dom": "^7.18.8",
-    "vite": "^8.4.5",
-    "zustand": "^5.1.1"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "concurrently": "^10.1.0",
-    "cross-env": "^10.1.0",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.0.12",
-    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.1.2",
-    "wait-on": "^9.5.1"
-  },
-  "allowScripts": {
-    "electron@35.7.5": true
+    "vite": "^8.4.5",
+    "wait-on": "^9.5.1",
+    "zustand": "^5.1.1"
   },
   "overrides": {
     "@electron/asar": "4.3.4",

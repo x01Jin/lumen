@@ -196,6 +196,10 @@ export class AppUpdaterController {
       });
     }
 
+    if (this.state.stage === 'checking' || this.state.stage === 'downloading') {
+      return this.state;
+    }
+
     const updater = await this.ensureUpdater();
     if (!updater) {
       return this.setState({
@@ -216,6 +220,9 @@ export class AppUpdaterController {
   }
 
   async downloadUpdate(): Promise<void> {
+    if (this.state.stage === 'downloading' || this.state.stage === 'downloaded') {
+      return;
+    }
     const updater = await this.ensureUpdater();
     if (!updater) return;
     try {
