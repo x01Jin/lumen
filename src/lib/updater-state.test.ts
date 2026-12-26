@@ -61,6 +61,13 @@ test('normalizeReleaseNotes strips trailing web download footer after changelog'
   assert.equal(formatted, "What's Changed\n\n- Seamless silent updates");
 });
 
+test('normalizeReleaseNotes decodes entities in a single pass and drops script/style blocks safely', () => {
+  const tricky =
+    '<p>Literal &amp;lt;tag&amp;gt;</p><script type="text/javascript">alert(1)</script ><style>body{}</style><p>Done</p>';
+  const formatted = normalizeReleaseNotes(tricky);
+  assert.equal(formatted, 'Literal &lt;tag&gt;\nDone');
+});
+
 test('shouldCleanupPendingUpdate only clears older or already-installed cached installers', () => {
   assert.equal(shouldCleanupPendingUpdate('1.1.1', '1.1.1'), true);
   assert.equal(shouldCleanupPendingUpdate('1.0.1', '1.1.1'), true);
